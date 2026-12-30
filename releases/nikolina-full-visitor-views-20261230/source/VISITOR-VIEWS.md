@@ -1,0 +1,10 @@
+# Nikolina: original visitor views
+The original installed frontend is the baseline. All six Admin and five Dev pages now render under the public /app prefixes. The previous shell-only gate was removed. Navigation, tables, dialogs, styles, form fields and sliders are preserved. No new backend, fabricated operational records, real credentials or private source data are included.
+
+Public visitor mode is determined by the route at page load. Original data effects are skipped. The Axios request interceptor rejects every visitor request before storage, headers or network access; the alternate login call is also rejected. The public forms contain independent in-memory drafts only; save/create/activate/reset are unavailable. Operator metrics and lists show non-consulted labels or dashes. Draft pipeline templates show supported architecture choices from the original provider factory, not installed or active configurations.
+
+The secondary management link navigates to the existing protected /gestion route, where the original components and same-origin API continue with existing authentication. Route-based rendering is not a security boundary: Cloudflare Access remains mandatory on /gestion and /api. Keep the public listener static-only, precise GET/HEAD allowlist and no proxy. Do not expose wildcard paths or add APIs to public overrides.
+
+Deployment: validate the new immutable JS assets first; add just their exact paths to the static listener/tunnel and Cloudflare overrides; keep old hashed assets during transition and swap the two index files only after anonymous SHA verification. Retain private backups and verify management/API still denied to anonymous requests without reading bodies.
+
+Verification: two original TypeScript/Vite builds succeeded. Isolated browser/loopback synthetic fixture tested 11/11 original views, form interactions, disabled mutations, zero public API requests even with a synthetic existing access_token or injected query, protected management denied until synthetic authorization; only mock GETs after authorization. Desktop and mobile both passed. No live inference, voice call, data or credentials.

@@ -1,0 +1,784 @@
+diff --git a/VISITOR-VIEWS.md b/VISITOR-VIEWS.md
+new file mode 100644
+index 0000000..50ca38a
+--- /dev/null
++++ b/VISITOR-VIEWS.md
+@@ -0,0 +1,10 @@
++# Nikolina: original visitor views
++The original installed frontend is the baseline. All six Admin and five Dev pages now render under the public /app prefixes. The previous shell-only gate was removed. Navigation, tables, dialogs, styles, form fields and sliders are preserved. No new backend, fabricated operational records, real credentials or private source data are included.
++
++Public visitor mode is determined by the route at page load. Original data effects are skipped. The Axios request interceptor rejects every visitor request before storage, headers or network access; the alternate login call is also rejected. The public forms contain independent in-memory drafts only; save/create/activate/reset are unavailable. Operator metrics and lists show non-consulted labels or dashes. Draft pipeline templates show supported architecture choices from the original provider factory, not installed or active configurations.
++
++The secondary management link navigates to the existing protected /gestion route, where the original components and same-origin API continue with existing authentication. Route-based rendering is not a security boundary: Cloudflare Access remains mandatory on /gestion and /api. Keep the public listener static-only, precise GET/HEAD allowlist and no proxy. Do not expose wildcard paths or add APIs to public overrides.
++
++Deployment: validate the new immutable JS assets first; add just their exact paths to the static listener/tunnel and Cloudflare overrides; keep old hashed assets during transition and swap the two index files only after anonymous SHA verification. Retain private backups and verify management/API still denied to anonymous requests without reading bodies.
++
++Verification: two original TypeScript/Vite builds succeeded. Isolated browser/loopback synthetic fixture tested 11/11 original views, form interactions, disabled mutations, zero public API requests even with a synthetic existing access_token or injected query, protected management denied until synthetic authorization; only mock GETs after authorization. Desktop and mobile both passed. No live inference, voice call, data or credentials.
+diff --git a/admin-dashboard/src/api.ts b/admin-dashboard/src/api.ts
+index e615b28..936c397 100644
+--- a/admin-dashboard/src/api.ts
++++ b/admin-dashboard/src/api.ts
+@@ -1,3 +1,4 @@
++import { publicMode } from './panel-route';
+ import axios from 'axios';
+ 
+ // In production this should point to the public domain or VITE_API_URL
+@@ -13,6 +14,7 @@ export const api = axios.create({
+ });
+ 
+ api.interceptors.request.use((config) => {
++    if (publicMode) return Promise.reject(new Error('Operación no disponible en vista pública'));
+     const token = localStorage.getItem('access_token');
+     if (token) {
+         config.headers.Authorization = `Bearer ${token}`;
+diff --git a/admin-dashboard/src/components/ProtectedArea.tsx b/admin-dashboard/src/components/ProtectedArea.tsx
+index 48dc2a7..f64d3be 100644
+--- a/admin-dashboard/src/components/ProtectedArea.tsx
++++ b/admin-dashboard/src/components/ProtectedArea.tsx
+@@ -1,21 +1,17 @@
+ import type { ReactNode } from 'react';
+-import { Box, Button, Paper, Typography } from '@mui/material';
+-import { LockOutlined } from '@mui/icons-material';
++import { Alert, Box, Button } from '@mui/material';
+ import { useLocation } from 'react-router-dom';
+-import { isManagementPath, managementHref } from '../panel-route';
++import { publicMode, managementHref } from '../panel-route';
+ 
+-// The original private pages must never mount on the public prefix. The
+-// management path is authenticated by Cloudflare Access before serving HTML.
+-export function ProtectedArea({ title, description, children }: { title: string; description: string; children: ReactNode }) {
++// The original pages always mount. Public-mode effects never fetch private data;
++// the API client independently refuses all requests outside the protected prefix.
++export function ProtectedArea({ children }: { title: string; description: string; children: ReactNode }) {
+     const location = useLocation();
+-    if (isManagementPath(window.location.pathname)) return <>{children}</>;
++    if (!publicMode) return <>{children}</>;
+     return <Box>
+-        <Typography variant="h5" component="h1" gutterBottom sx={{ fontWeight: 800 }}>{title}</Typography>
+-        <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>{description}</Typography>
+-        <Paper sx={{ p: { xs: 2, sm: 3 }, maxWidth: 680, borderRadius: '14px' }}>
+-            <Typography variant="h6" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><LockOutlined /> Acceso a datos y operaciones</Typography>
+-            <Typography color="text.secondary" sx={{ my: 2 }}>Navega libremente por el panel original. Abre la gestión autenticada para consultar datos reales o ejecutar operaciones. No se cargan ni se simulan datos privados en esta vista pública.</Typography>
+-            <Button component="a" href={managementHref(location.pathname)} variant="contained">Abrir gestión autenticada</Button>
+-        </Paper>
++        <Alert severity="info" variant="outlined" sx={{ mb: 3 }} action={<Button component="a" href={managementHref(location.pathname)} color="inherit" size="small">Gestionar datos reales</Button>}>
++            Vista pública del panel original. Los registros y la configuración real no se cargan. Los formularios son borradores locales, no se guardan ni ejecutan operaciones. No introduzcas datos personales.
++        </Alert>
++        {children}
+     </Box>;
+ }
+diff --git a/admin-dashboard/src/pages/Calls.tsx b/admin-dashboard/src/pages/Calls.tsx
+index d85d1c6..1864315 100644
+--- a/admin-dashboard/src/pages/Calls.tsx
++++ b/admin-dashboard/src/pages/Calls.tsx
+@@ -1,3 +1,4 @@
++import { publicMode } from '../panel-route';
+ import { useEffect, useState } from 'react';
+ import {
+     Box, Typography, Paper, Table, TableBody, TableCell, TableContainer,
+@@ -23,6 +24,7 @@ export default function Calls() {
+     const [calls, setCalls] = useState<any[]>([]);
+ 
+     useEffect(() => {
++        if (publicMode) return;
+         getCalls(100).then((res) => setCalls(res.data)).catch(console.error);
+     }, []);
+ 
+@@ -145,7 +147,7 @@ export default function Calls() {
+                                 <TableCell colSpan={6} align="center">
+                                     <Box py={8} sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
+                                         <EmptyIcon sx={{ fontSize: 48, color: 'rgba(212, 175, 55, 0.1)' }} />
+-                                        <Typography sx={{ color: 'rgba(255,255,255,0.3)' }}>Sin llamadas registradas todavía</Typography>
++                                        <Typography sx={{ color: 'rgba(255,255,255,0.3)' }}>{publicMode ? "Historial real no consultado" : "Sin llamadas registradas todavía"}</Typography>
+                                     </Box>
+                                 </TableCell>
+                             </TableRow>
+diff --git a/admin-dashboard/src/pages/Dashboard.tsx b/admin-dashboard/src/pages/Dashboard.tsx
+index 61f0714..52cec8d 100644
+--- a/admin-dashboard/src/pages/Dashboard.tsx
++++ b/admin-dashboard/src/pages/Dashboard.tsx
+@@ -1,3 +1,4 @@
++import { publicMode } from '../panel-route';
+ import { useEffect, useState } from 'react';
+ import { Grid, Typography, Box, Skeleton, Chip } from '@mui/material';
+ import {
+@@ -14,9 +15,10 @@ import { PageHeader, Panel, StatTile } from '../components/PageShell';
+ 
+ export default function Dashboard() {
+     const [stats, setStats] = useState<any>(null);
+-    const [loading, setLoading] = useState(true);
++    const [loading, setLoading] = useState(!publicMode);
+ 
+     useEffect(() => {
++        if (publicMode) return;
+         const fetchStats = async () => {
+             try {
+                 const date = format(new Date(), 'yyyy-MM-dd');
+@@ -57,8 +59,8 @@ export default function Dashboard() {
+                 actions={
+                     <Chip
+                         size="small"
+-                        color="success"
+-                        label="Sistema Operativo"
++                        color={publicMode ? "info" : "success"}
++                        label={publicMode ? "Datos no consultados" : "Sistema Operativo"}
+                         sx={{ fontWeight: 700 }}
+                     />
+                 }
+@@ -69,23 +71,23 @@ export default function Dashboard() {
+                 <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                     <StatTile
+                         label="RESERVAS HOY"
+-                        value={stats?.reservations_today || 0}
+-                        subtitle={`${stats?.guests_today || 0} comensales`}
++                        value={publicMode ? "—" : stats?.reservations_today || 0}
++                        subtitle={publicMode ? "Datos privados" : `${stats?.guests_today || 0} comensales`}
+                         icon={<ReservationsIcon sx={{ fontSize: 20 }} />}
+                     />
+                 </Grid>
+                 <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                     <StatTile
+                         label="PRÓXIMOS 7 DÍAS"
+-                        value={stats?.reservations_next_7_days || 0}
+-                        subtitle={`Total histórico: ${stats?.total_reservations || 0}`}
++                        value={publicMode ? "—" : stats?.reservations_next_7_days || 0}
++                        subtitle={publicMode ? "Datos privados" : `Total histórico: ${stats?.total_reservations || 0}`}
+                         icon={<TrendIcon sx={{ fontSize: 20 }} />}
+                     />
+                 </Grid>
+                 <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                     <StatTile
+                         label="LLAMADAS IA"
+-                        value={stats?.total_calls || 0}
++                        value={publicMode ? "—" : stats?.total_calls || 0}
+                         subtitle="Registradas por Nikolina"
+                         icon={<AIIcon sx={{ fontSize: 20 }} />}
+                     />
+@@ -93,7 +95,7 @@ export default function Dashboard() {
+                 <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                     <StatTile
+                         label="CANCELACIONES HOY"
+-                        value={stats?.cancellations_today || 0}
++                        value={publicMode ? "—" : stats?.cancellations_today || 0}
+                         icon={<CancelIcon sx={{ fontSize: 20 }} />}
+                     />
+                 </Grid>
+@@ -115,7 +117,7 @@ export default function Dashboard() {
+                 </Box>
+                 <Box>
+                     <Typography sx={{ fontWeight: 700, fontSize: '0.9rem' }}>
+-                        {stats?.total_tables || 0} mesas activas
++                        {publicMode ? "— mesas (datos privados)" : `${stats?.total_tables || 0} mesas activas`}
+                     </Typography>
+                     <Typography sx={{ color: '#64748b', fontSize: '0.8rem' }}>
+                         Gestiona capacidad y disponibilidad desde la sección de Mesas
+diff --git a/admin-dashboard/src/pages/MenuPage.tsx b/admin-dashboard/src/pages/MenuPage.tsx
+index 5127d50..a2a9258 100644
+--- a/admin-dashboard/src/pages/MenuPage.tsx
++++ b/admin-dashboard/src/pages/MenuPage.tsx
+@@ -1,3 +1,4 @@
++import { publicMode } from '../panel-route';
+ import { useState, useEffect, useCallback } from 'react';
+ import {
+     Box, Paper, Typography, Button, Table, TableBody, TableCell,
+@@ -47,7 +48,7 @@ const emptyItem: Omit<MenuItemData, 'id'> = {
+ 
+ export default function MenuPage() {
+     const [items, setItems] = useState<MenuItemData[]>([]);
+-    const [loading, setLoading] = useState(true);
++    const [loading, setLoading] = useState(!publicMode);
+     const [filter, setFilter] = useState<string>('');
+     const [dialogOpen, setDialogOpen] = useState(false);
+     const [editingItem, setEditingItem] = useState<Partial<MenuItemData> | null>(null);
+@@ -66,7 +67,7 @@ export default function MenuPage() {
+         }
+     }, [filter]);
+ 
+-    useEffect(() => { loadMenu(); }, [loadMenu]);
++    useEffect(() => { if (!publicMode) loadMenu(); }, [loadMenu]);
+ 
+     const handleAdd = () => {
+         setEditingItem({ ...emptyItem });
+@@ -138,16 +139,16 @@ export default function MenuPage() {
+             {/* Stats */}
+             <Grid container spacing={3} sx={{ mb: 3 }}>
+                 <Grid size={{ xs: 6, md: 3 }}>
+-                    <StatTile label="TOTAL PLATOS" value={stats.total} />
++                    <StatTile label="TOTAL PLATOS" value={publicMode ? "—" : stats.total} />
+                 </Grid>
+                 <Grid size={{ xs: 6, md: 3 }}>
+-                    <StatTile label="DISPONIBLES" value={stats.available} />
++                    <StatTile label="DISPONIBLES" value={publicMode ? "—" : stats.available} />
+                 </Grid>
+                 <Grid size={{ xs: 6, md: 3 }}>
+-                    <StatTile label="ESPECIALES" value={stats.specials} />
++                    <StatTile label="ESPECIALES" value={publicMode ? "—" : stats.specials} />
+                 </Grid>
+                 <Grid size={{ xs: 6, md: 3 }}>
+-                    <StatTile label="CATEGORÍAS" value={stats.categories} />
++                    <StatTile label="CATEGORÍAS" value={publicMode ? "—" : stats.categories} />
+                 </Grid>
+             </Grid>
+ 
+@@ -195,7 +196,7 @@ export default function MenuPage() {
+                             </TableRow>
+                         ) : items.length === 0 ? (
+                             <TableRow>
+-                                <TableCell colSpan={6} align="center">No hay platos en esta categoría</TableCell>
++                                <TableCell colSpan={6} align="center">{publicMode ? "Carta real no consultada" : "No hay platos en esta categoría"}</TableCell>
+                             </TableRow>
+                         ) : (
+                             items.map(item => (
+@@ -336,7 +337,7 @@ export default function MenuPage() {
+                     <Button
+                         variant="contained"
+                         onClick={handleSave}
+-                        disabled={!editingItem?.name}
++                        disabled={publicMode || !editingItem?.name}
+                     >
+                         {isNew ? 'Añadir' : 'Guardar'}
+                     </Button>
+diff --git a/admin-dashboard/src/pages/Reservations.tsx b/admin-dashboard/src/pages/Reservations.tsx
+index 616c26d..26361b8 100644
+--- a/admin-dashboard/src/pages/Reservations.tsx
++++ b/admin-dashboard/src/pages/Reservations.tsx
+@@ -1,3 +1,4 @@
++import { publicMode } from '../panel-route';
+ import { useEffect, useState } from 'react';
+ import {
+     Box, Typography, Paper, Table, TableBody, TableCell, TableContainer,
+@@ -42,6 +43,7 @@ export default function Reservations() {
+     };
+ 
+     useEffect(() => {
++        if (publicMode) return;
+         fetchReservations();
+     }, [date]);
+ 
+@@ -142,7 +144,7 @@ export default function Reservations() {
+                                 <TableCell colSpan={7} align="center">
+                                     <Box py={6} sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1 }}>
+                                         <EmptyIcon sx={{ fontSize: 48, color: '#334155' }} />
+-                                        <Typography sx={{ color: '#64748b', fontWeight: 500 }}>No hay reservas para esta fecha</Typography>
++                                        <Typography sx={{ color: '#64748b', fontWeight: 500 }}>{publicMode ? "Registros no consultados en vista pública" : "No hay reservas para esta fecha"}</Typography>
+                                         <Typography variant="caption" sx={{ color: '#475569' }}>Cambia la fecha o crea una nueva reserva</Typography>
+                                     </Box>
+                                 </TableCell>
+@@ -175,7 +177,7 @@ export default function Reservations() {
+                 </DialogContent>
+                 <DialogActions sx={{ p: 3, pt: 0 }}>
+                     <Button onClick={handleClose} color="inherit">Cancelar</Button>
+-                    <Button onClick={handleSave} variant="contained" disabled={!formData.customer_name || !formData.date || !formData.time}>
++                    <Button onClick={handleSave} variant="contained" disabled={publicMode || !formData.customer_name || !formData.date || !formData.time}>
+                         Crear Reserva
+                     </Button>
+                 </DialogActions>
+diff --git a/admin-dashboard/src/pages/Settings.tsx b/admin-dashboard/src/pages/Settings.tsx
+index c031dcf..5d856ab 100644
+--- a/admin-dashboard/src/pages/Settings.tsx
++++ b/admin-dashboard/src/pages/Settings.tsx
+@@ -1,3 +1,4 @@
++import { publicMode } from '../panel-route';
+ import { useEffect, useState } from 'react';
+ import {
+     Box, Typography, Paper, Grid, TextField, Button, Alert, Fade,
+@@ -14,6 +15,7 @@ export default function Settings() {
+     const [saved, setSaved] = useState(false);
+ 
+     useEffect(() => {
++        if (publicMode) return;
+         getRestaurantInfo().then(res => setInfo(res.data)).catch(console.error);
+     }, []);
+ 
+@@ -118,6 +120,7 @@ export default function Settings() {
+                             size="large"
+                             startIcon={<SaveIcon />}
+                             onClick={handleSave}
++                            disabled={publicMode}
+                             sx={{ px: 5 }}
+                         >
+                             Guardar Configuración
+diff --git a/admin-dashboard/src/pages/Tables.tsx b/admin-dashboard/src/pages/Tables.tsx
+index 55db488..07811eb 100644
+--- a/admin-dashboard/src/pages/Tables.tsx
++++ b/admin-dashboard/src/pages/Tables.tsx
+@@ -1,3 +1,4 @@
++import { publicMode } from '../panel-route';
+ import { useEffect, useState } from 'react';
+ import {
+     Box, Typography, Grid, Card, Chip, Button, IconButton,
+@@ -30,7 +31,7 @@ export default function Tables() {
+         getTables().then((res) => setTables(res.data)).catch(console.error);
+     };
+ 
+-    useEffect(() => { loadTables(); }, []);
++    useEffect(() => { if (!publicMode) loadTables(); }, []);
+ 
+     const handleOpen = (t?: any) => {
+         if (t) {
+@@ -95,6 +96,7 @@ export default function Tables() {
+                 }
+             />
+ 
++            {publicMode && <Typography color="text.secondary" sx={{ mb: 2 }}>Mesas reales no consultadas. Puedes explorar el formulario Añadir Mesa sin guardar.</Typography>}
+             {/* Grid of Table Cards */}
+             <Grid container spacing={3}>
+                 {tables.map((t) => {
+@@ -191,7 +193,7 @@ export default function Tables() {
+                 </DialogContent>
+                 <DialogActions sx={{ p: 3, pt: 0 }}>
+                     <Button onClick={handleClose} color="inherit">Cancelar</Button>
+-                    <Button onClick={handleSave} variant="contained" disabled={!formData.table_number || !formData.capacity}>
++                    <Button onClick={handleSave} variant="contained" disabled={publicMode || !formData.table_number || !formData.capacity}>
+                         Guardar Mesa
+                     </Button>
+                 </DialogActions>
+diff --git a/admin-dashboard/src/panel-route.ts b/admin-dashboard/src/panel-route.ts
+index e8d8c5b..1b3e1cf 100644
+--- a/admin-dashboard/src/panel-route.ts
++++ b/admin-dashboard/src/panel-route.ts
+@@ -13,3 +13,6 @@ export function panelBasename(pathname: string): string {
+     return isManagementPath(pathname) ? MANAGEMENT_BASE : PUBLIC_BASE;
+ }
+ export function managementHref(route: string): string { return MANAGEMENT_BASE + safePanelPath(route); }
++
++// Public and management prefixes use independent router mounts; fail closed outside management.
++export const publicMode = !isManagementPath(window.location.pathname);
+diff --git a/dev-dashboard/src/api.ts b/dev-dashboard/src/api.ts
+index 5681467..dfbdf01 100644
+--- a/dev-dashboard/src/api.ts
++++ b/dev-dashboard/src/api.ts
+@@ -1,3 +1,4 @@
++import { publicMode } from './panel-route';
+ import axios from 'axios'
+ import type { InternalAxiosRequestConfig } from 'axios'
+ 
+@@ -12,6 +13,7 @@ const api = axios.create({
+ })
+ 
+ api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
++    if (publicMode) return Promise.reject(new Error('Operación no disponible en vista pública'));
+     const token = localStorage.getItem('access_token');
+     if (token) {
+         config.headers.Authorization = `Bearer ${token}`;
+@@ -30,7 +32,7 @@ api.interceptors.response.use(
+     }
+ );
+ 
+-export const login = (data: URLSearchParams) => axios.post(`${baseURL}/login`, data, {
++export const login = (data: URLSearchParams) => publicMode ? Promise.reject(new Error('Inicio de sesión no disponible en vista pública')) : axios.post(`${baseURL}/login`, data, {
+     headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
+ });
+ 
+diff --git a/dev-dashboard/src/components/ProtectedArea.tsx b/dev-dashboard/src/components/ProtectedArea.tsx
+index 48dc2a7..f64d3be 100644
+--- a/dev-dashboard/src/components/ProtectedArea.tsx
++++ b/dev-dashboard/src/components/ProtectedArea.tsx
+@@ -1,21 +1,17 @@
+ import type { ReactNode } from 'react';
+-import { Box, Button, Paper, Typography } from '@mui/material';
+-import { LockOutlined } from '@mui/icons-material';
++import { Alert, Box, Button } from '@mui/material';
+ import { useLocation } from 'react-router-dom';
+-import { isManagementPath, managementHref } from '../panel-route';
++import { publicMode, managementHref } from '../panel-route';
+ 
+-// The original private pages must never mount on the public prefix. The
+-// management path is authenticated by Cloudflare Access before serving HTML.
+-export function ProtectedArea({ title, description, children }: { title: string; description: string; children: ReactNode }) {
++// The original pages always mount. Public-mode effects never fetch private data;
++// the API client independently refuses all requests outside the protected prefix.
++export function ProtectedArea({ children }: { title: string; description: string; children: ReactNode }) {
+     const location = useLocation();
+-    if (isManagementPath(window.location.pathname)) return <>{children}</>;
++    if (!publicMode) return <>{children}</>;
+     return <Box>
+-        <Typography variant="h5" component="h1" gutterBottom sx={{ fontWeight: 800 }}>{title}</Typography>
+-        <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>{description}</Typography>
+-        <Paper sx={{ p: { xs: 2, sm: 3 }, maxWidth: 680, borderRadius: '14px' }}>
+-            <Typography variant="h6" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><LockOutlined /> Acceso a datos y operaciones</Typography>
+-            <Typography color="text.secondary" sx={{ my: 2 }}>Navega libremente por el panel original. Abre la gestión autenticada para consultar datos reales o ejecutar operaciones. No se cargan ni se simulan datos privados en esta vista pública.</Typography>
+-            <Button component="a" href={managementHref(location.pathname)} variant="contained">Abrir gestión autenticada</Button>
+-        </Paper>
++        <Alert severity="info" variant="outlined" sx={{ mb: 3 }} action={<Button component="a" href={managementHref(location.pathname)} color="inherit" size="small">Gestionar datos reales</Button>}>
++            Vista pública del panel original. Los registros y la configuración real no se cargan. Los formularios son borradores locales, no se guardan ni ejecutan operaciones. No introduzcas datos personales.
++        </Alert>
++        {children}
+     </Box>;
+ }
+diff --git a/dev-dashboard/src/pages/Pipeline.tsx b/dev-dashboard/src/pages/Pipeline.tsx
+index 6e69134..1538397 100644
+--- a/dev-dashboard/src/pages/Pipeline.tsx
++++ b/dev-dashboard/src/pages/Pipeline.tsx
+@@ -1,3 +1,5 @@
++import { draftPipelines, draftCatalog } from '../visitor-drafts';
++import { publicMode } from '../panel-route';
+ import { useEffect, useState } from 'react'
+ import {
+   Box, Typography, Card, CardContent, Stack, Chip, Button,
+@@ -15,16 +17,17 @@ import {
+ } from '../api'
+ 
+ export default function Pipeline() {
+-  const [configs, setConfigs] = useState<PipelineConfig[]>([])
+-  const [catalog, setCatalog] = useState<PipelineCatalogResponse | null>(null)
++  const [configs, setConfigs] = useState<PipelineConfig[]>(() => publicMode ? draftPipelines() : [])
++  const [catalog, setCatalog] = useState<PipelineCatalogResponse | null>(() => publicMode ? draftCatalog() : null)
+   const [editing, setEditing] = useState<PipelineConfig | null>(null)
+   const [saving, setSaving] = useState(false)
+-  const [loading, setLoading] = useState(true)
++  const [loading, setLoading] = useState(!publicMode)
+   const [toast, setToast] = useState<{ open: boolean, msg: string, err: boolean }>({
+     open: false, msg: '', err: false,
+   })
+ 
+   const load = async () => {
++    if (publicMode) return
+     setLoading(true)
+     try {
+       const [cfgs, cat] = await Promise.all([
+@@ -111,7 +114,7 @@ export default function Pipeline() {
+ 
+       {catalog && (
+         <Alert severity="info" variant="outlined" icon={false}>
+-          Catálogo cargado — LLM: {catalog.llm?.providers?.length ?? 0} · STT: {catalog.stt?.providers?.length ?? 0} ·
++          {publicMode ? "Tipos de proveedor admitidos por código; no verificados en vivo — LLM:" : "Catálogo cargado — LLM:"} {catalog.llm?.providers?.length ?? 0} · STT: {catalog.stt?.providers?.length ?? 0} ·
+           {' '}TTS: {catalog.tts?.providers?.length ?? 0} · Realtime: {catalog.realtime?.providers?.length ?? 0}
+         </Alert>
+       )}
+@@ -142,9 +145,10 @@ export default function Pipeline() {
+                     sx={{ bgcolor: 'rgba(16,185,129,0.1)', color: '#10b981', fontWeight: 700 }}
+                   />
+                 ) : (
+-                  <Tooltip title="Activar este pipeline">
++                  <Tooltip title={publicMode ? "Activación sólo en gestión real" : "Activar este pipeline"}>
+                     <IconButton
+                       size="small"
++                      disabled={publicMode}
+                       onClick={() => activate(c.id)}
+                       sx={{ color: '#4ade80' }}
+                     >
+@@ -190,7 +194,8 @@ export default function Pipeline() {
+                     size="small"
+                     variant="contained"
+                     fullWidth
+-                    onClick={() => activate(c.id)}
++                    disabled={publicMode}
++                      onClick={() => activate(c.id)}
+                     sx={{ borderRadius: '10px' }}
+                   >
+                     Activar
+@@ -318,7 +323,7 @@ export default function Pipeline() {
+         </DialogContent>
+         <DialogActions>
+           <Button onClick={() => setEditing(null)}>Cancelar</Button>
+-          <Button variant="contained" onClick={saveEdit} disabled={saving}>
++          <Button variant="contained" onClick={saveEdit} disabled={publicMode || saving}>
+             {saving ? 'Guardando…' : 'Guardar'}
+           </Button>
+         </DialogActions>
+diff --git a/dev-dashboard/src/pages/PromptStudio.tsx b/dev-dashboard/src/pages/PromptStudio.tsx
+index 3290525..ed16615 100644
+--- a/dev-dashboard/src/pages/PromptStudio.tsx
++++ b/dev-dashboard/src/pages/PromptStudio.tsx
+@@ -1,3 +1,5 @@
++import { draftConfig } from '../visitor-drafts';
++import { publicMode } from '../panel-route';
+ import { useEffect, useState } from 'react'
+ import {
+   Box, Typography, Paper, TextField, Button, Slider, MenuItem,
+@@ -7,7 +9,7 @@ import { Save, Adb } from '@mui/icons-material'
+ import { devApi, type LLMConfig, type ModelsResponse, type VoicesResponse } from '../api'
+ 
+ export default function PromptStudio() {
+-  const [config, setConfig] = useState<LLMConfig | null>(null)
++  const [config, setConfig] = useState<LLMConfig | null>(() => publicMode ? draftConfig() : null)
+   const [models, setModels] = useState<string[]>([])
+   const [voices, setVoices] = useState<string[]>([])
+   const [saving, setSaving] = useState(false)
+@@ -18,6 +20,7 @@ export default function PromptStudio() {
+   })
+ 
+   useEffect(() => {
++    if (publicMode) return
+     devApi.getConfig()
+       .then(({ data }) => setConfig(data))
+       .catch(() => setError('No se pudo cargar la configuración del agente'))
+@@ -73,7 +76,7 @@ export default function PromptStudio() {
+             Prompt Studio
+           </Typography>
+           <Typography variant="body2" color="text.secondary">
+-            Cerebro del agente: modelo, voz, temperatura y system prompt
++            {publicMode ? "Formulario local sin configuración real; los valores iniciales son ilustrativos" : "Cerebro del agente: modelo, voz, temperatura y system prompt"}
+           </Typography>
+         </Box>
+         <Stack direction="row" spacing={1.5}>
+@@ -81,7 +84,7 @@ export default function PromptStudio() {
+             variant="outlined"
+             startIcon={<Adb />}
+             onClick={resetAgent}
+-            disabled={resetting}
++            disabled={publicMode || resetting}
+             sx={{ borderRadius: '10px' }}
+           >
+             {resetting ? 'Enviando…' : 'Reiniciar agente'}
+@@ -90,7 +93,7 @@ export default function PromptStudio() {
+             variant="contained"
+             startIcon={<Save />}
+             onClick={save}
+-            disabled={saving}
++            disabled={publicMode || saving}
+             sx={{ borderRadius: '10px' }}
+           >
+             {saving ? 'Guardando…' : 'Guardar'}
+diff --git a/dev-dashboard/src/pages/Status.tsx b/dev-dashboard/src/pages/Status.tsx
+index 5bf2ece..9361e55 100644
+--- a/dev-dashboard/src/pages/Status.tsx
++++ b/dev-dashboard/src/pages/Status.tsx
+@@ -1,3 +1,5 @@
++import { undisclosedStatus, undisclosedProviders } from '../visitor-drafts';
++import { publicMode } from '../panel-route';
+ import { useEffect, useRef, useState } from 'react'
+ import {
+   Box, Typography, Paper, Stack, Chip, List, ListItem,
+@@ -13,14 +15,15 @@ const fmtUptime = (s: number) => {
+ }
+ 
+ export default function Status() {
+-  const [status, setStatus] = useState<AgentStatusResponse | null>(null)
+-  const [providers, setProviders] = useState<ProvidersResponse | null>(null)
++  const [status, setStatus] = useState<AgentStatusResponse | null>(() => publicMode ? undisclosedStatus() : null)
++  const [providers, setProviders] = useState<ProvidersResponse | null>(() => publicMode ? undisclosedProviders() : null)
+   const [logs, setLogs] = useState<LogEntry[]>([])
+-  const [loading, setLoading] = useState(true)
++  const [loading, setLoading] = useState(!publicMode)
+   const [err, setErr] = useState('')
+   const timer = useRef<ReturnType<typeof setInterval> | null>(null)
+ 
+   const load = async () => {
++    if (publicMode) return
+     try {
+       const [s, p, l] = await Promise.all([
+         devApi.getStatus(),
+@@ -39,6 +42,7 @@ export default function Status() {
+   }
+ 
+   useEffect(() => {
++    if (publicMode) return
+     load()
+     timer.current = setInterval(load, 15000)
+     return () => { if (timer.current) clearInterval(timer.current) }
+@@ -59,7 +63,7 @@ export default function Status() {
+             System Status
+           </Typography>
+           <Typography variant="body2" color="text.secondary">
+-            Monitorización del agente en vivo — refresco cada 15s
++            {publicMode ? "Panel disponible; métricas del servicio no consultadas" : "Monitorización del agente en vivo — refresco cada 15s"}
+           </Typography>
+         </Box>
+         <Tooltip title="Refrescar ahora">
+@@ -78,17 +82,17 @@ export default function Status() {
+               label={status.status.toUpperCase()}
+               color={status.status === 'active' ? 'success' : 'info'}
+             />
+-            <Typography fontWeight={800}>uptime {fmtUptime(status.uptime_seconds)}</Typography>
++            <Typography fontWeight={800}>uptime {publicMode ? "—" : fmtUptime(status.uptime_seconds)}</Typography>
+           </Stack>
+           <Stack spacing={0.5} mt={2}>
+             <Typography variant="body2" color="text.secondary">
+-              Modelo: <b>{status.model}</b> · Voz: <b>{status.voice}</b>
++              Modelo: <b>{publicMode ? "—" : status.model}</b> · Voz: <b>{publicMode ? "—" : status.voice}</b>
+             </Typography>
+             <Typography variant="body2" color="text.secondary">
+-              Pipeline activo: <b>{status.active_pipeline}</b>
++              Pipeline activo: <b>{publicMode ? "—" : status.active_pipeline}</b>
+             </Typography>
+             <Typography variant="body2" color="text.secondary">
+-              Sesiones hoy: <b>{status.sessions_today}</b> · Última llamada: <b>{status.last_call}</b>
++              Sesiones hoy: <b>{publicMode ? "—" : status.sessions_today}</b> · Última llamada: <b>{publicMode ? "—" : status.last_call}</b>
+             </Typography>
+           </Stack>
+         </Paper>
+@@ -101,20 +105,20 @@ export default function Status() {
+             <Box>
+               <Stack direction="row" justifyContent="space-between">
+                 <Typography variant="body2" color="text.secondary">CPU</Typography>
+-                <Typography variant="body2" fontWeight={700}>{(status.metrics.cpu ?? 0).toFixed(1)}%</Typography>
++                <Typography variant="body2" fontWeight={700}>{publicMode ? "—" : `${(status.metrics.cpu ?? 0).toFixed(1)}%`}</Typography>
+               </Stack>
+             </Box>
+             <Box>
+               <Stack direction="row" justifyContent="space-between">
+                 <Typography variant="body2" color="text.secondary">Memoria</Typography>
+                 <Typography variant="body2" fontWeight={700}>
+-                  {(status.metrics.memory?.used ?? 0).toFixed(1)} / {(status.metrics.memory?.total ?? 0).toFixed(1)} GB ({memPct}%)
++                  {publicMode ? "—" : `${(status.metrics.memory?.used ?? 0).toFixed(1)} / ${(status.metrics.memory?.total ?? 0).toFixed(1)} GB (${memPct}%)`}
+                 </Typography>
+               </Stack>
+             </Box>
+             <Stack direction="row" justifyContent="space-between">
+               <Typography variant="body2" color="text.secondary">Salas activas</Typography>
+-              <Typography variant="body2" fontWeight={700}>{status.metrics.active_sessions ?? 0}</Typography>
++              <Typography variant="body2" fontWeight={700}>{publicMode ? "—" : status.metrics.active_sessions ?? 0}</Typography>
+             </Stack>
+             <Stack direction="row" justifyContent="space-between">
+               <Typography variant="body2" color="text.secondary">Latencia API</Typography>
+@@ -139,8 +143,8 @@ export default function Status() {
+                 return (
+                   <Chip
+                     key={k}
+-                    label={k.replace(/_/g, ' ')}
+-                    color={p?.available ? 'success' : 'error'}
++                    label={k.replace(/_/g, ' ') + (publicMode ? ' · no consultado' : '')}
++                    color={publicMode ? 'default' : p?.available ? 'success' : 'error'}
+                     variant="outlined"
+                     size="small"
+                     sx={{ textTransform: 'capitalize' }}
+@@ -153,11 +157,11 @@ export default function Status() {
+ 
+       <Paper sx={{ p: 2.5, borderRadius: '14px', bgcolor: 'rgba(0,0,0,0.35)' }}>
+         <Typography variant="caption" color="text.secondary" fontWeight={700} letterSpacing="0.1em">
+-          REGISTRO EN VIVO (buffer del proceso · {logs.length})
++          {publicMode ? "REGISTRO EN VIVO · datos privados no consultados" : `REGISTRO EN VIVO (buffer del proceso · ${logs.length})`}
+         </Typography>
+         {logs.length === 0 ? (
+           <Typography variant="body2" color="text.secondary" mt={1}>
+-            Sin registros en el buffer todavía — refresca en unos segundos.
++            {publicMode ? "Registros privados no consultados" : "Sin registros en el buffer todavía — refresca en unos segundos."}
+           </Typography>
+         ) : (
+           <List dense sx={{ maxHeight: 420, overflow: 'auto', fontFamily: '"JetBrains Mono", monospace' }}>
+diff --git a/dev-dashboard/src/pages/Tools.tsx b/dev-dashboard/src/pages/Tools.tsx
+index 1834fa7..41172f0 100644
+--- a/dev-dashboard/src/pages/Tools.tsx
++++ b/dev-dashboard/src/pages/Tools.tsx
+@@ -1,3 +1,5 @@
++import { draftConfig, undisclosedProviders } from '../visitor-drafts';
++import { publicMode } from '../panel-route';
+ import { useEffect, useState } from 'react'
+ import {
+   Box, Typography, Paper, Stack, Button, Switch, FormControlLabel,
+@@ -11,14 +13,15 @@ import GraphicEqIcon from '@mui/icons-material/GraphicEq'
+ import { devApi, type LLMConfig, type ProvidersResponse } from '../api'
+ 
+ export default function Tools() {
+-  const [config, setConfig] = useState<LLMConfig | null>(null)
+-  const [providers, setProviders] = useState<ProvidersResponse | null>(null)
++  const [config, setConfig] = useState<LLMConfig | null>(() => publicMode ? draftConfig() : null)
++  const [providers, setProviders] = useState<ProvidersResponse | null>(() => publicMode ? undisclosedProviders() : null)
+   const [resetting, setResetting] = useState(false)
+   const [toast, setToast] = useState<{ open: boolean, msg: string, err: boolean }>({
+     open: false, msg: '', err: false,
+   })
+ 
+   useEffect(() => {
++    if (publicMode) return
+     devApi.getConfig().then(({ data }) => setConfig(data)).catch(() => { /* */ })
+     devApi.getProvidersStatus().then(({ data }) => setProviders(data)).catch(() => { /* */ })
+   }, [])
+@@ -26,6 +29,7 @@ export default function Tools() {
+   const toggleSearch = async (enabled: boolean) => {
+     if (!config) return
+     setConfig({ ...config, enable_internet_search: enabled ? 1 : 0 })
++    if (publicMode) return
+     try {
+       await devApi.updateConfig({ enable_internet_search: enabled ? 1 : 0 })
+       setToast({ open: true, msg: `Búsqueda web ${enabled ? 'activada' : 'desactivada'}`, err: false })
+@@ -60,7 +64,7 @@ export default function Tools() {
+           Tools Management
+         </Typography>
+         <Typography variant="body2" color="text.secondary">
+-          Capacidades del agente y estado de proveedores
++          {publicMode ? "Herramientas originales; estado real de proveedores no consultado" : "Capacidades del agente y estado de proveedores"}
+         </Typography>
+       </Box>
+ 
+@@ -111,8 +115,8 @@ export default function Tools() {
+               </Stack>
+               <Chip
+                 size="small"
+-                label={p?.available ? 'ONLINE' : 'OFFLINE'}
+-                color={p?.available ? 'success' : 'error'}
++                label={publicMode ? 'NO CONSULTADO' : p?.available ? 'ONLINE' : 'OFFLINE'}
++                color={publicMode ? 'default' : p?.available ? 'success' : 'error'}
+                 variant="outlined"
+               />
+               {p?.url && (
+@@ -137,7 +141,7 @@ export default function Tools() {
+             variant="outlined"
+             icon={<AdbIcon />}
+             action={
+-              <Button variant="contained" size="small" onClick={resetAgent} disabled={resetting}>
++              <Button variant="contained" size="small" onClick={resetAgent} disabled={publicMode || resetting}>
+                 {resetting ? 'Enviando…' : 'Reset'}
+               </Button>
+             }
+diff --git a/dev-dashboard/src/pages/VAD.tsx b/dev-dashboard/src/pages/VAD.tsx
+index 1074416..83678d4 100644
+--- a/dev-dashboard/src/pages/VAD.tsx
++++ b/dev-dashboard/src/pages/VAD.tsx
+@@ -1,3 +1,5 @@
++import { draftConfig } from '../visitor-drafts';
++import { publicMode } from '../panel-route';
+ import { useEffect, useState } from 'react'
+ import {
+   Box, Typography, Paper, Stack, Slider, Button, TextField, MenuItem,
+@@ -9,13 +11,14 @@ import { devApi, type LLMConfig } from '../api'
+ const TURN_DETECTIONS = ['server', 'semantic', 'agentic', 'manual']
+ 
+ export default function VAD() {
+-  const [config, setConfig] = useState<LLMConfig | null>(null)
++  const [config, setConfig] = useState<LLMConfig | null>(() => publicMode ? draftConfig() : null)
+   const [saving, setSaving] = useState(false)
+   const [toast, setToast] = useState<{ open: boolean, msg: string, err: boolean }>({
+     open: false, msg: '', err: false,
+   })
+ 
+   useEffect(() => {
++    if (publicMode) return
+     devApi.getConfig().then(({ data }) => setConfig(data)).catch(() => { /* */ })
+   }, [])
+ 
+@@ -51,14 +54,14 @@ export default function VAD() {
+             VAD Settings
+           </Typography>
+           <Typography variant="body2" color="text.secondary">
+-            Detección de actividad de voz y gestión de turnos en conversación
++            {publicMode ? "Borrador local de ajustes de voz (valores ilustrativos, no configuración real)" : "Detección de actividad de voz y gestión de turnos en conversación"}
+           </Typography>
+         </Box>
+         <Button
+           variant="contained"
+           startIcon={<SaveIcon />}
+           onClick={save}
+-          disabled={saving}
++          disabled={publicMode || saving}
+           sx={{ borderRadius: '10px' }}
+         >
+           {saving ? 'Guardando…' : 'Guardar'}
+diff --git a/dev-dashboard/src/panel-route.ts b/dev-dashboard/src/panel-route.ts
+index 3aef80f..3818715 100644
+--- a/dev-dashboard/src/panel-route.ts
++++ b/dev-dashboard/src/panel-route.ts
+@@ -13,3 +13,6 @@ export function panelBasename(pathname: string): string {
+     return isManagementPath(pathname) ? MANAGEMENT_BASE : PUBLIC_BASE;
+ }
+ export function managementHref(route: string): string { return MANAGEMENT_BASE + safePanelPath(route); }
++
++// Public and management prefixes use independent router mounts; fail closed outside management.
++export const publicMode = !isManagementPath(window.location.pathname);
+diff --git a/dev-dashboard/src/visitor-drafts.ts b/dev-dashboard/src/visitor-drafts.ts
+new file mode 100644
+index 0000000..e26e2a2
+--- /dev/null
++++ b/dev-dashboard/src/visitor-drafts.ts
+@@ -0,0 +1,9 @@
++import type { LLMConfig, PipelineConfig, PipelineCatalogResponse, AgentStatusResponse } from './api';
++// These independent in-memory drafts are form starting values, never runtime claims.
++export const draftConfig = (): LLMConfig => ({id:-1, model_name:'', voice:'', temperature:0.5, system_prompt:'', enable_internet_search:0, vad_sensitivity:0.5, turn_detection_mode:'server', max_call_duration_minutes:0, updated_at:''});
++export const draftPipelines = (): PipelineConfig[] => (['realtime','modular'] as const).map((architecture,index)=>({id: -index-1, name:'Borrador local · '+architecture, architecture, llm_provider:'', llm_model:null, llm_base_url:null, llm_temperature:0.5, stt_provider:'', stt_model:'', stt_language:'es', tts_provider:'', tts_voice:'', tts_speed:1, tts_server_url:null, realtime_provider:'', realtime_model:null, realtime_voice:null, is_active:0, created_at:'', updated_at:''}));
++export const draftCatalog = (): PipelineCatalogResponse => ({llm:{providers:['gemini','ollama','openai'],models:[]},stt:{providers:['google-stt','faster-whisper','openai'],urls:{}},tts:{providers:['google-tts','kokoro','openai'],urls:{}},realtime:{providers:['gemini'],models:[]}});
++export const undisclosedStatus = (): AgentStatusResponse => ({status:'no consultado',uptime_seconds:0,sessions_today:0,last_call:'',model:'',voice:'',active_pipeline:'',metrics:{cpu:0,memory:{used:0,total:0},active_sessions:0,latency:0}});
++
++// These names are supported by the installed provider factory, not live status.
++export const undisclosedProviders = () => ({gemini:{available:false},ollama:{available:false},kokoro:{available:false},faster_whisper:{available:false}});
