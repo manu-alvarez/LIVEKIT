@@ -1,0 +1,13 @@
+--- a/owner-gateway.py
++++ b/owner-gateway.py
+@@ -91,7 +91,9 @@
+     method=self.command;path=u.path
+     # Origin + fetch metadata on API requests. No CORS, cookies, or public auth endpoint.
+     orig=self.headers.get_all('Origin') or [];site=self.headers.get_all('Sec-Fetch-Site') or []
+-    if len(orig)>1 or len(site)>1 or (orig and not constant_eq(orig[0],origin)) or (site and site[0] not in ('same-origin','none')):return self.deny()
++    document_route=(path=='/' or bool(re.fullmatch(r'/operaciones/(admin-dashboard|dev-dashboard)(?:/[a-z-]+)?/?',path)))
++    navigation=(method in ('GET','HEAD') and document_route and self.headers.get('Sec-Fetch-Mode')=='navigate' and self.headers.get('Sec-Fetch-Dest')=='document')
++    if len(orig)>1 or len(site)>1 or (orig and not constant_eq(orig[0],origin)) or (site and site[0] not in ('same-origin','none') and not navigation):return self.deny()
+     if method in ('POST','PUT','DELETE') and (len(orig)!=1 or not constant_eq(orig[0],origin)):return self.deny()
+     if method in ('GET','HEAD') and path=='/':
+      return self.emit(302,b'',location='/operaciones/admin-dashboard/')

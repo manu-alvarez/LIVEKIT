@@ -1,0 +1,8 @@
+{
+  "ownerGatewayPreviousSha256": "0783c3a3895ab175f037914911ee75225ef7d9408b263000e3f9781025c66a53",
+  "ownerGatewayFinalSha256": "e0a441467f564ccef59438b17e5ca76e01e1a87c783cfd4b3d3bed041be314f2",
+  "voiceHtmlOriginalSha256": "0539d2390ecf4b0ed6b62f57f94a01ab1f65052dd62406c13edcec3fc8d2ee9f",
+  "voiceHtmlFinalSha256": "af97052c545385e9fdcfa43984d3df7fed4a3c88fd561822dc80e7981b1bada9",
+  "voicePatchSha256": "2b12ccbb69ced61b93aa36d78d8945da058fd3b2c8fe20e29015c9839f4c6c23",
+  "ownerNavigationPatchSha256": "1d24af4add604dfcb80ed703188053644f9667b402f87b6f02653ee6e6600a24"
+}

@@ -1,0 +1,20 @@
+--- a/nikolina.html
++++ b/nikolina.html
+@@ -8,8 +8,17 @@
+     <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet" />
+     <script type="module" crossorigin src="/app/invitado/nikolina-luxury/assets/index-eCrn-XzN.js"></script>
+     <link rel="stylesheet" crossorigin href="/app/invitado/nikolina-luxury/assets/index-B2ZFNK5l.css">
++    <style id="nikolina-panels-style">
++      #nikolina-panels-nav{position:relative;z-index:2;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:.45rem;padding:.65rem max(.7rem,env(safe-area-inset-left));font-family:Roboto,system-ui,sans-serif;background:rgba(6,6,10,.88);border-bottom:1px solid rgba(212,175,55,.24)}
++      #nikolina-panels-nav a{color:#e8c97a;text-decoration:none;font-size:.80rem;font-weight:600;border:1px solid rgba(212,175,55,.36);border-radius:8px;padding:.42rem .68rem}
++      #nikolina-panels-nav a:focus-visible{outline:2px solid #e8c97a;outline-offset:2px}
++    </style>
+   </head>
+   <body>
++    <nav id="nikolina-panels-nav" aria-label="Paneles Nikolina">
++      <a href="https://nikolina-gestion.msbross.me/app/admin-dashboard/">Admin · restaurante</a>
++      <a href="https://nikolina-gestion.msbross.me/app/dev-dashboard/">Dev · configuración</a>
++    </nav>
+     <div id="root"></div>
+   </body>
+ </html>
