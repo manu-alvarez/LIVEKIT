@@ -1,0 +1,220 @@
+diff --git a/PUBLIC-DIRECT.md b/PUBLIC-DIRECT.md
+new file mode 100644
+index 0000000..3dff75f
+--- /dev/null
++++ b/PUBLIC-DIRECT.md
+@@ -0,0 +1,7 @@
++# Nikolina: direct public entry, complete original views
++
++The 11 original visitor views remain unchanged in function and layout except for small responsive width corrections. They no longer present a management login link or CTA. The public Dev profile displays only the verified non-sensitive technical snapshot (Gemini, gemini-3.1-flash-live-preview, realtime, worker health HTTP 200 on 30 Dec 2026 19:35 UTC); it does not claim live monitoring or functional inference. Prompt, voice, internal configuration, metrics, and records are not loaded. All public forms remain independent local drafts; mutations are disabled and the API client rejects all public requests.
++
++Historical /gestion canonical panel routes (22 exact routes including both slash variants) are redirected to the matching /app visitor route with a fixed relative 302 and no query. The listener serving those redirects is static-only GET/HEAD; unknown paths and POST reject. Real management moves to /operaciones/admin-dashboard and /operaciones/dev-dashboard and their original child router paths, always protected by existing Cloudflare Access. APIs and all identity/proxy configuration remain unchanged. Public HTML and aliases set Cache-Control no-store. No wildcard is included in public path overrides.
++
++The 2 TypeScript/Vite builds succeeded. Offline iPhone-emulation tests confirmed all 6 Admin and 5 Dev original views, 22 exact aliases, no login CTA or configuration error, original form interaction and disabled save, zero public API calls, no viewport overflow, and original owner route GETs only after synthetic Access fixture authorization. Actual isolated Caddy validated all 22 redirects, stripped query, no-store, rejected POST and private paths. Ingress matches validate exact static paths and protected owner/API. No real voice, inference, credentials or customer data were used.
+diff --git a/admin-dashboard/src/components/Layout.tsx b/admin-dashboard/src/components/Layout.tsx
+index d78997c..0841c00 100644
+--- a/admin-dashboard/src/components/Layout.tsx
++++ b/admin-dashboard/src/components/Layout.tsx
+@@ -215,9 +215,10 @@ export default function Layout() {
+                 component="main"
+                 sx={{
+                     flexGrow: 1,
++                    minWidth: 0,
+                     p: { xs: 2, sm: 3, md: 4 },
+                     pt: { xs: 8, sm: 4 },
+-                    width: { sm: `calc(100% - ${drawerWidth}px)` },
++                    width: { xs: '100%', sm: `calc(100% - ${drawerWidth}px)` },
+                     minHeight: '100vh',
+                 }}
+             >
+diff --git a/admin-dashboard/src/components/ProtectedArea.tsx b/admin-dashboard/src/components/ProtectedArea.tsx
+index f64d3be..51d6a4b 100644
+--- a/admin-dashboard/src/components/ProtectedArea.tsx
++++ b/admin-dashboard/src/components/ProtectedArea.tsx
+@@ -1,15 +1,13 @@
+ import type { ReactNode } from 'react';
+-import { Alert, Box, Button } from '@mui/material';
+-import { useLocation } from 'react-router-dom';
+-import { publicMode, managementHref } from '../panel-route';
++import { Alert, Box } from '@mui/material';
++import { publicMode } from '../panel-route';
+ 
+ // The original pages always mount. Public-mode effects never fetch private data;
+ // the API client independently refuses all requests outside the protected prefix.
+ export function ProtectedArea({ children }: { title: string; description: string; children: ReactNode }) {
+-    const location = useLocation();
+     if (!publicMode) return <>{children}</>;
+     return <Box>
+-        <Alert severity="info" variant="outlined" sx={{ mb: 3 }} action={<Button component="a" href={managementHref(location.pathname)} color="inherit" size="small">Gestionar datos reales</Button>}>
++        <Alert severity="info" variant="outlined" sx={{ mb: 3 }}>
+             Vista pública del panel original. Los registros y la configuración real no se cargan. Los formularios son borradores locales, no se guardan ni ejecutan operaciones. No introduzcas datos personales.
+         </Alert>
+         {children}
+diff --git a/admin-dashboard/src/panel-route.ts b/admin-dashboard/src/panel-route.ts
+index 1b3e1cf..e04ea54 100644
+--- a/admin-dashboard/src/panel-route.ts
++++ b/admin-dashboard/src/panel-route.ts
+@@ -1,7 +1,7 @@
+ // The management prefix MUST remain inside the existing Cloudflare Access app.
+ // Route detection only controls rendering; it is not an authentication mechanism.
+ export const PUBLIC_BASE = '/app/admin-dashboard';
+-export const MANAGEMENT_BASE = '/gestion/admin-dashboard';
++export const MANAGEMENT_BASE = '/operaciones/admin-dashboard';
+ const PANEL_ROUTES = ['/', '/reservations', '/tables', '/menu', '/calls', '/settings'] as const;
+ export function isManagementPath(pathname: string): boolean {
+     return pathname === MANAGEMENT_BASE || pathname.startsWith(MANAGEMENT_BASE + '/');
+diff --git a/dev-dashboard/src/components/Layout.tsx b/dev-dashboard/src/components/Layout.tsx
+index 6f01ff6..3a6f260 100644
+--- a/dev-dashboard/src/components/Layout.tsx
++++ b/dev-dashboard/src/components/Layout.tsx
+@@ -203,9 +203,10 @@ export default function Layout() {
+ 
+       <Box component="main" sx={{
+         flexGrow: 1,
++        minWidth: 0,
+         display: 'flex',
+         flexDirection: 'column',
+-        width: { md: `calc(100% - ${drawerWidth}px)` },
++        width: { xs: '100%', md: `calc(100% - ${drawerWidth}px)` },
+       }}>
+         {/* Top Bar */}
+         <Box sx={{
+@@ -215,7 +216,7 @@ export default function Layout() {
+           display: 'flex',
+           alignItems: 'center',
+           justifyContent: 'space-between',
+-          px: 3,
++          px: { xs: 1.5, sm: 3 },
+           py: 1.5,
+           bgcolor: 'rgba(6, 6, 10, 0.7)',
+           backdropFilter: 'blur(20px)',
+diff --git a/dev-dashboard/src/components/ProtectedArea.tsx b/dev-dashboard/src/components/ProtectedArea.tsx
+index f64d3be..51d6a4b 100644
+--- a/dev-dashboard/src/components/ProtectedArea.tsx
++++ b/dev-dashboard/src/components/ProtectedArea.tsx
+@@ -1,15 +1,13 @@
+ import type { ReactNode } from 'react';
+-import { Alert, Box, Button } from '@mui/material';
+-import { useLocation } from 'react-router-dom';
+-import { publicMode, managementHref } from '../panel-route';
++import { Alert, Box } from '@mui/material';
++import { publicMode } from '../panel-route';
+ 
+ // The original pages always mount. Public-mode effects never fetch private data;
+ // the API client independently refuses all requests outside the protected prefix.
+ export function ProtectedArea({ children }: { title: string; description: string; children: ReactNode }) {
+-    const location = useLocation();
+     if (!publicMode) return <>{children}</>;
+     return <Box>
+-        <Alert severity="info" variant="outlined" sx={{ mb: 3 }} action={<Button component="a" href={managementHref(location.pathname)} color="inherit" size="small">Gestionar datos reales</Button>}>
++        <Alert severity="info" variant="outlined" sx={{ mb: 3 }}>
+             Vista pública del panel original. Los registros y la configuración real no se cargan. Los formularios son borradores locales, no se guardan ni ejecutan operaciones. No introduzcas datos personales.
+         </Alert>
+         {children}
+diff --git a/dev-dashboard/src/pages/Pipeline.tsx b/dev-dashboard/src/pages/Pipeline.tsx
+index 1538397..678e989 100644
+--- a/dev-dashboard/src/pages/Pipeline.tsx
++++ b/dev-dashboard/src/pages/Pipeline.tsx
+@@ -1,4 +1,4 @@
+-import { draftPipelines, draftCatalog } from '../visitor-drafts';
++import { draftPipelines, draftCatalog, publicProfile } from '../visitor-drafts';
+ import { publicMode } from '../panel-route';
+ import { useEffect, useState } from 'react'
+ import {
+@@ -112,6 +112,7 @@ export default function Pipeline() {
+         <IconButton onClick={load} sx={{ color: '#94a3b8' }}><RefreshIcon /></IconButton>
+       </Box>
+ 
++      {publicMode && <Alert severity="info" variant="outlined">Arquitectura constatada: {publicProfile.architecture} · {publicProfile.provider} · {publicProfile.model} ({publicProfile.checkedAt}). Los siguientes son borradores independientes, no pipelines activos.</Alert>}
+       {catalog && (
+         <Alert severity="info" variant="outlined" icon={false}>
+           {publicMode ? "Tipos de proveedor admitidos por código; no verificados en vivo — LLM:" : "Catálogo cargado — LLM:"} {catalog.llm?.providers?.length ?? 0} · STT: {catalog.stt?.providers?.length ?? 0} ·
+diff --git a/dev-dashboard/src/pages/PromptStudio.tsx b/dev-dashboard/src/pages/PromptStudio.tsx
+index ed16615..0f2384f 100644
+--- a/dev-dashboard/src/pages/PromptStudio.tsx
++++ b/dev-dashboard/src/pages/PromptStudio.tsx
+@@ -1,4 +1,4 @@
+-import { draftConfig } from '../visitor-drafts';
++import { draftConfig, publicProfile } from '../visitor-drafts';
+ import { publicMode } from '../panel-route';
+ import { useEffect, useState } from 'react'
+ import {
+@@ -101,6 +101,7 @@ export default function PromptStudio() {
+         </Stack>
+       </Box>
+ 
++      {publicMode && <Alert severity="info" variant="outlined">Proveedor y modelo constatados: {publicProfile.provider} · {publicProfile.model} · audio realtime. Última comprobación técnica: {publicProfile.checkedAt}. Prompt, voz y ajustes privados no consultados. Sin prueba de inferencia.</Alert>}
+       <Paper sx={{ p: 3, borderRadius: '14px', bgcolor: 'rgba(255,255,255,0.02)' }}>
+         <Stack spacing={3}>
+           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 3 }}>
+diff --git a/dev-dashboard/src/pages/Status.tsx b/dev-dashboard/src/pages/Status.tsx
+index 9361e55..df6eb39 100644
+--- a/dev-dashboard/src/pages/Status.tsx
++++ b/dev-dashboard/src/pages/Status.tsx
+@@ -1,4 +1,4 @@
+-import { undisclosedStatus, undisclosedProviders } from '../visitor-drafts';
++import { undisclosedStatus, undisclosedProviders, publicProfile } from '../visitor-drafts';
+ import { publicMode } from '../panel-route';
+ import { useEffect, useRef, useState } from 'react'
+ import {
+@@ -57,13 +57,14 @@ export default function Status() {
+ 
+   return (
+     <Stack spacing={3}>
++      {publicMode && <Alert severity="info" variant="outlined">Comprobación de salud del worker: {publicProfile.health} · {publicProfile.checkedAt}. Es una captura técnica, no monitorización en vivo ni prueba de conversación.</Alert>}
+       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
+         <Box>
+           <Typography variant="h5" component="h1" sx={{ fontWeight: 800 }}>
+             System Status
+           </Typography>
+           <Typography variant="body2" color="text.secondary">
+-            {publicMode ? "Panel disponible; métricas del servicio no consultadas" : "Monitorización del agente en vivo — refresco cada 15s"}
++            {publicMode ? "Estado técnico comprobado en una captura; métricas privadas no consultadas" : "Monitorización del agente en vivo — refresco cada 15s"}
+           </Typography>
+         </Box>
+         <Tooltip title="Refrescar ahora">
+@@ -86,10 +87,10 @@ export default function Status() {
+           </Stack>
+           <Stack spacing={0.5} mt={2}>
+             <Typography variant="body2" color="text.secondary">
+-              Modelo: <b>{publicMode ? "—" : status.model}</b> · Voz: <b>{publicMode ? "—" : status.voice}</b>
++              Modelo: <b>{publicMode ? publicProfile.model : status.model}</b> · Voz: <b>{publicMode ? "—" : status.voice}</b>
+             </Typography>
+             <Typography variant="body2" color="text.secondary">
+-              Pipeline activo: <b>{publicMode ? "—" : status.active_pipeline}</b>
++              Pipeline activo: <b>{publicMode ? publicProfile.architecture : status.active_pipeline}</b>
+             </Typography>
+             <Typography variant="body2" color="text.secondary">
+               Sesiones hoy: <b>{publicMode ? "—" : status.sessions_today}</b> · Última llamada: <b>{publicMode ? "—" : status.last_call}</b>
+diff --git a/dev-dashboard/src/panel-route.ts b/dev-dashboard/src/panel-route.ts
+index 3818715..e8a86a9 100644
+--- a/dev-dashboard/src/panel-route.ts
++++ b/dev-dashboard/src/panel-route.ts
+@@ -1,7 +1,7 @@
+ // The management prefix MUST remain inside the existing Cloudflare Access app.
+ // Route detection only controls rendering; it is not an authentication mechanism.
+ export const PUBLIC_BASE = '/app/dev-dashboard';
+-export const MANAGEMENT_BASE = '/gestion/dev-dashboard';
++export const MANAGEMENT_BASE = '/operaciones/dev-dashboard';
+ const PANEL_ROUTES = ['/', '/pipeline', '/tools', '/vad', '/status'] as const;
+ export function isManagementPath(pathname: string): boolean {
+     return pathname === MANAGEMENT_BASE || pathname.startsWith(MANAGEMENT_BASE + '/');
+diff --git a/dev-dashboard/src/visitor-drafts.ts b/dev-dashboard/src/visitor-drafts.ts
+index e26e2a2..ea94d5d 100644
+--- a/dev-dashboard/src/visitor-drafts.ts
++++ b/dev-dashboard/src/visitor-drafts.ts
+@@ -1,9 +1,12 @@
+ import type { LLMConfig, PipelineConfig, PipelineCatalogResponse, AgentStatusResponse } from './api';
++// Public snapshot: only the verified non-sensitive runtime type/model and health
++// result observed on 30 Dec 2026. Never query runtime/private APIs in visitor mode.
++export const publicProfile = {provider:'Gemini', model:'gemini-3.1-flash-live-preview', architecture:'realtime', health:'HTTP 200 verificado', checkedAt:'30/12/2026 · 19:35 UTC'} as const;
+ // These independent in-memory drafts are form starting values, never runtime claims.
+-export const draftConfig = (): LLMConfig => ({id:-1, model_name:'', voice:'', temperature:0.5, system_prompt:'', enable_internet_search:0, vad_sensitivity:0.5, turn_detection_mode:'server', max_call_duration_minutes:0, updated_at:''});
++export const draftConfig = (): LLMConfig => ({id:-1, model_name:publicProfile.model, voice:'', temperature:0.5, system_prompt:'', enable_internet_search:0, vad_sensitivity:0.5, turn_detection_mode:'server', max_call_duration_minutes:0, updated_at:''});
+ export const draftPipelines = (): PipelineConfig[] => (['realtime','modular'] as const).map((architecture,index)=>({id: -index-1, name:'Borrador local · '+architecture, architecture, llm_provider:'', llm_model:null, llm_base_url:null, llm_temperature:0.5, stt_provider:'', stt_model:'', stt_language:'es', tts_provider:'', tts_voice:'', tts_speed:1, tts_server_url:null, realtime_provider:'', realtime_model:null, realtime_voice:null, is_active:0, created_at:'', updated_at:''}));
+ export const draftCatalog = (): PipelineCatalogResponse => ({llm:{providers:['gemini','ollama','openai'],models:[]},stt:{providers:['google-stt','faster-whisper','openai'],urls:{}},tts:{providers:['google-tts','kokoro','openai'],urls:{}},realtime:{providers:['gemini'],models:[]}});
+-export const undisclosedStatus = (): AgentStatusResponse => ({status:'no consultado',uptime_seconds:0,sessions_today:0,last_call:'',model:'',voice:'',active_pipeline:'',metrics:{cpu:0,memory:{used:0,total:0},active_sessions:0,latency:0}});
++export const undisclosedStatus = (): AgentStatusResponse => ({status:publicProfile.health,uptime_seconds:0,sessions_today:0,last_call:'',model:'',voice:'',active_pipeline:'',metrics:{cpu:0,memory:{used:0,total:0},active_sessions:0,latency:0}});
+ 
+ // These names are supported by the installed provider factory, not live status.
+ export const undisclosedProviders = () => ({gemini:{available:false},ollama:{available:false},kokoro:{available:false},faster_whisper:{available:false}});
