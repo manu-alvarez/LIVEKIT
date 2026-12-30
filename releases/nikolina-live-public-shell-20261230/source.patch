@@ -1,0 +1,206 @@
+diff --git a/ACCESS-SHELL-DEPLOYMENT.md b/ACCESS-SHELL-DEPLOYMENT.md
+new file mode 100644
+index 0000000..a0a4cb2
+--- /dev/null
++++ b/ACCESS-SHELL-DEPLOYMENT.md
+@@ -0,0 +1,14 @@
++# Nikolina: original live shell and protected management
++
++Source baseline is an exact copy of the active Mac deployment source (its two index/JS build pairs matched the Caddy docroot byte for byte). The public prefix uses the unchanged original Layout/navigation, but mounts no private page until the visitor chooses authenticated management. The action navigates to `/gestion/admin-dashboard/<route>` or `/gestion/dev-dashboard/<route>` only. Those prefixes must remain protected by the existing Cloudflare Access application. The original pages and their existing same-origin API contract run only on that protected prefix. This is path-based rendering, not a replacement for authorization; serving the management path publicly would be unsafe. No JWT or credentials are passed into the public shell. Existing backend/API proxy, headers and data are untouched.
++
++## Deployment order
++
++1. Keep all Cloudflare Access policies unchanged. Back up exact current static build trees and Caddyfile in a private local folder outside `public` (never upload the configuration or disclose any internal header). Validate candidate config with sensitive output suppressed. Preserve exact existing API matcher and all header/proxy/auth configuration; add only two `/gestion/*` static handlers returning the existing panel index. `admin off` means Caddy must be restarted through only `com.manu.nikolina-paneles-gateway`, not reloaded generically.
++2. Install only new immutable assets and then atomically replace panel index files and Caddyfile; preserve old assets for rollback. Verify local Host-header GET of both shell and management index against built hashes. Do not fetch any local private API endpoint, because Cloudflare authentication is outside this origin and must not be bypassed. Verify external HEAD of `/gestion/*` and `/api/*` remains Cloudflare Access 302 prior to any changes to the Access policy.
++3. Only after successful verification and explicit authorization, add public path overrides for the exact public `/app/admin-dashboard[/]`, `/app/dev-dashboard[/]`, route paths and their specific new hashed assets. Never include `/gestion/`, `/api/`, `/cdn-cgi/access/`, or any wildcard outside these two public app prefixes. Confirm public shell opens anonymously and never calls API until the visitor voluntarily clicks management; the protected management route uses the existing Access login. Do not expose the API or proxy header. No new or duplicate login is introduced.
++4. On failure, restore Caddyfile and previous index bytes atomically, restart only the gateway, verify previous hashes; leave original assets intact and remove only newly created immutable assets if rollback is needed. Roll back Access path overrides first if they have changed.
++
++## Verification
++
++Both TypeScript+Vite builds succeeded with exact deployed source lockfiles and existing dependencies. Headless tests on loopback with CF Access simulated: all 6 Admin and 5 Dev anonymous shell routes mounted no private pages, zero API requests even with query tampering; management action used exact protected route, denied anonymous navigation; synthetic authorized session mounted the original private page and made only a mocked GET. Mobile checked. External traffic blocked. No live private data, inference, or authentication exercised by tests.
+diff --git a/admin-dashboard/src/App.tsx b/admin-dashboard/src/App.tsx
+index e46dd70..dca220e 100644
+--- a/admin-dashboard/src/App.tsx
++++ b/admin-dashboard/src/App.tsx
+@@ -1,3 +1,4 @@
++import { ProtectedArea } from './components/ProtectedArea';
+ import { Routes, Route } from 'react-router-dom';
+ import Layout from './components/Layout';
+ import Dashboard from './pages/Dashboard';
+@@ -12,12 +13,12 @@ function App() {
+         <Routes>
+ 
+           <Route path="/" element={<Layout />}>
+-              <Route index element={<Dashboard />} />
+-              <Route path="reservations" element={<Reservations />} />
+-              <Route path="tables" element={<Tables />} />
+-              <Route path="menu" element={<MenuPage />} />
+-              <Route path="calls" element={<Calls />} />
+-              <Route path="settings" element={<Settings />} />
++              <Route index element={<ProtectedArea title="Dashboard" description="Consulta los indicadores operativos del restaurante."><Dashboard /></ProtectedArea>} />
++              <Route path="reservations" element={<ProtectedArea title="Reservas" description="Consulta y gestiona las reservas reales."><Reservations /></ProtectedArea>} />
++              <Route path="tables" element={<ProtectedArea title="Mesas" description="Consulta y configura las mesas del restaurante."><Tables /></ProtectedArea>} />
++              <Route path="menu" element={<ProtectedArea title="Carta" description="Consulta y actualiza la carta del restaurante."><MenuPage /></ProtectedArea>} />
++              <Route path="calls" element={<ProtectedArea title="Llamadas IA" description="Consulta el historial real de llamadas."><Calls /></ProtectedArea>} />
++              <Route path="settings" element={<ProtectedArea title="Configuración" description="Accede a las preferencias de gestión del restaurante."><Settings /></ProtectedArea>} />
+           </Route>
+         </Routes>
+     );
+diff --git a/admin-dashboard/src/components/ProtectedArea.tsx b/admin-dashboard/src/components/ProtectedArea.tsx
+new file mode 100644
+index 0000000..48dc2a7
+--- /dev/null
++++ b/admin-dashboard/src/components/ProtectedArea.tsx
+@@ -0,0 +1,21 @@
++import type { ReactNode } from 'react';
++import { Box, Button, Paper, Typography } from '@mui/material';
++import { LockOutlined } from '@mui/icons-material';
++import { useLocation } from 'react-router-dom';
++import { isManagementPath, managementHref } from '../panel-route';
++
++// The original private pages must never mount on the public prefix. The
++// management path is authenticated by Cloudflare Access before serving HTML.
++export function ProtectedArea({ title, description, children }: { title: string; description: string; children: ReactNode }) {
++    const location = useLocation();
++    if (isManagementPath(window.location.pathname)) return <>{children}</>;
++    return <Box>
++        <Typography variant="h5" component="h1" gutterBottom sx={{ fontWeight: 800 }}>{title}</Typography>
++        <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>{description}</Typography>
++        <Paper sx={{ p: { xs: 2, sm: 3 }, maxWidth: 680, borderRadius: '14px' }}>
++            <Typography variant="h6" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><LockOutlined /> Acceso a datos y operaciones</Typography>
++            <Typography color="text.secondary" sx={{ my: 2 }}>Navega libremente por el panel original. Abre la gestión autenticada para consultar datos reales o ejecutar operaciones. No se cargan ni se simulan datos privados en esta vista pública.</Typography>
++            <Button component="a" href={managementHref(location.pathname)} variant="contained">Abrir gestión autenticada</Button>
++        </Paper>
++    </Box>;
++}
+diff --git a/admin-dashboard/src/main.tsx b/admin-dashboard/src/main.tsx
+index 229728b..40109bd 100644
+--- a/admin-dashboard/src/main.tsx
++++ b/admin-dashboard/src/main.tsx
+@@ -1,3 +1,4 @@
++import { panelBasename } from './panel-route';
+ import React from 'react';
+ import ReactDOM from 'react-dom/client';
+ import { BrowserRouter } from 'react-router-dom';
+@@ -7,7 +8,7 @@ import App from './App';
+ 
+ ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
+     <React.StrictMode>
+-        <BrowserRouter basename="/app/admin-dashboard">
++        <BrowserRouter basename={panelBasename(window.location.pathname)}>
+             <ThemeProvider theme={theme}>
+                 <CssBaseline />
+                 <App />
+diff --git a/admin-dashboard/src/panel-route.ts b/admin-dashboard/src/panel-route.ts
+new file mode 100644
+index 0000000..e8d8c5b
+--- /dev/null
++++ b/admin-dashboard/src/panel-route.ts
+@@ -0,0 +1,15 @@
++// The management prefix MUST remain inside the existing Cloudflare Access app.
++// Route detection only controls rendering; it is not an authentication mechanism.
++export const PUBLIC_BASE = '/app/admin-dashboard';
++export const MANAGEMENT_BASE = '/gestion/admin-dashboard';
++const PANEL_ROUTES = ['/', '/reservations', '/tables', '/menu', '/calls', '/settings'] as const;
++export function isManagementPath(pathname: string): boolean {
++    return pathname === MANAGEMENT_BASE || pathname.startsWith(MANAGEMENT_BASE + '/');
++}
++export function safePanelPath(value: string): string {
++    return (PANEL_ROUTES as readonly string[]).includes(value) ? value : '/';
++}
++export function panelBasename(pathname: string): string {
++    return isManagementPath(pathname) ? MANAGEMENT_BASE : PUBLIC_BASE;
++}
++export function managementHref(route: string): string { return MANAGEMENT_BASE + safePanelPath(route); }
+diff --git a/dev-dashboard/src/App.tsx b/dev-dashboard/src/App.tsx
+index d02fab2..fae5907 100644
+--- a/dev-dashboard/src/App.tsx
++++ b/dev-dashboard/src/App.tsx
+@@ -1,3 +1,4 @@
++import { ProtectedArea } from './components/ProtectedArea';
+ import { Routes, Route, Navigate } from 'react-router-dom'
+ import Layout from './components/Layout'
+ import PromptStudio from './pages/PromptStudio'
+@@ -11,11 +12,11 @@ export default function App() {
+     <Routes>
+ 
+      <Route path="/" element={<Layout />}>
+-       <Route index element={<PromptStudio />} />
+-       <Route path="pipeline" element={<Pipeline />} />
+-       <Route path="tools" element={<Tools />} />
+-       <Route path="vad" element={<VAD />} />
+-       <Route path="status" element={<Status />} />
++       <Route index element={<ProtectedArea title="Prompt Studio" description="Consulta y edita las instrucciones reales del agente."><PromptStudio /></ProtectedArea>} />
++       <Route path="pipeline" element={<ProtectedArea title="Pipeline" description="Consulta y configura el pipeline real del agente."><Pipeline /></ProtectedArea>} />
++       <Route path="tools" element={<ProtectedArea title="Tools" description="Consulta las herramientas del agente y sus requisitos."><Tools /></ProtectedArea>} />
++       <Route path="vad" element={<ProtectedArea title="VAD Settings" description="Consulta y ajusta la detección de voz."><VAD /></ProtectedArea>} />
++       <Route path="status" element={<ProtectedArea title="System Status" description="Consulta el estado y registros reales del sistema."><Status /></ProtectedArea>} />
+      </Route>
+       <Route path="*" element={<Navigate to="/" replace />} />
+     </Routes>
+diff --git a/dev-dashboard/src/components/ProtectedArea.tsx b/dev-dashboard/src/components/ProtectedArea.tsx
+new file mode 100644
+index 0000000..48dc2a7
+--- /dev/null
++++ b/dev-dashboard/src/components/ProtectedArea.tsx
+@@ -0,0 +1,21 @@
++import type { ReactNode } from 'react';
++import { Box, Button, Paper, Typography } from '@mui/material';
++import { LockOutlined } from '@mui/icons-material';
++import { useLocation } from 'react-router-dom';
++import { isManagementPath, managementHref } from '../panel-route';
++
++// The original private pages must never mount on the public prefix. The
++// management path is authenticated by Cloudflare Access before serving HTML.
++export function ProtectedArea({ title, description, children }: { title: string; description: string; children: ReactNode }) {
++    const location = useLocation();
++    if (isManagementPath(window.location.pathname)) return <>{children}</>;
++    return <Box>
++        <Typography variant="h5" component="h1" gutterBottom sx={{ fontWeight: 800 }}>{title}</Typography>
++        <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>{description}</Typography>
++        <Paper sx={{ p: { xs: 2, sm: 3 }, maxWidth: 680, borderRadius: '14px' }}>
++            <Typography variant="h6" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}><LockOutlined /> Acceso a datos y operaciones</Typography>
++            <Typography color="text.secondary" sx={{ my: 2 }}>Navega libremente por el panel original. Abre la gestión autenticada para consultar datos reales o ejecutar operaciones. No se cargan ni se simulan datos privados en esta vista pública.</Typography>
++            <Button component="a" href={managementHref(location.pathname)} variant="contained">Abrir gestión autenticada</Button>
++        </Paper>
++    </Box>;
++}
+diff --git a/dev-dashboard/src/main.tsx b/dev-dashboard/src/main.tsx
+index 71b8959..18fd656 100644
+--- a/dev-dashboard/src/main.tsx
++++ b/dev-dashboard/src/main.tsx
+@@ -1,3 +1,4 @@
++import { panelBasename } from './panel-route';
+ import React from 'react'
+ import ReactDOM from 'react-dom/client'
+ import { BrowserRouter } from 'react-router-dom'
+@@ -7,7 +8,7 @@ import App from './App'
+ 
+ ReactDOM.createRoot(document.getElementById('root')!).render(
+   <React.StrictMode>
+-    <BrowserRouter basename="/app/dev-dashboard">
++    <BrowserRouter basename={panelBasename(window.location.pathname)}>
+       <ThemeProvider theme={darkNeonTheme}>
+         <CssBaseline />
+         <App />
+diff --git a/dev-dashboard/src/panel-route.ts b/dev-dashboard/src/panel-route.ts
+new file mode 100644
+index 0000000..3aef80f
+--- /dev/null
++++ b/dev-dashboard/src/panel-route.ts
+@@ -0,0 +1,15 @@
++// The management prefix MUST remain inside the existing Cloudflare Access app.
++// Route detection only controls rendering; it is not an authentication mechanism.
++export const PUBLIC_BASE = '/app/dev-dashboard';
++export const MANAGEMENT_BASE = '/gestion/dev-dashboard';
++const PANEL_ROUTES = ['/', '/pipeline', '/tools', '/vad', '/status'] as const;
++export function isManagementPath(pathname: string): boolean {
++    return pathname === MANAGEMENT_BASE || pathname.startsWith(MANAGEMENT_BASE + '/');
++}
++export function safePanelPath(value: string): string {
++    return (PANEL_ROUTES as readonly string[]).includes(value) ? value : '/';
++}
++export function panelBasename(pathname: string): string {
++    return isManagementPath(pathname) ? MANAGEMENT_BASE : PUBLIC_BASE;
++}
++export function managementHref(route: string): string { return MANAGEMENT_BASE + safePanelPath(route); }
