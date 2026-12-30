@@ -1,0 +1,348 @@
+diff --git a/INLINE-OWNER.md b/INLINE-OWNER.md
+new file mode 100644
+index 0000000..76be4f7
+--- /dev/null
++++ b/INLINE-OWNER.md
+@@ -0,0 +1,17 @@
++# Nikolina: one public URL for visitor and owner
++
++The original Admin and Dev frontend stays at /app/admin-dashboard/ and /app/dev-dashboard/. Visitors see the existing real non-sensitive public snapshot. The same original page components become full owner management after the server confirms the persistent device session; there is no second route, login page, Tailscale requirement or recurring OTP. Public preview forms remain read-only. Private records, transcriptions, prompts and real mutations are never anonymous.
++
++One narrow public transport endpoint: POST /owner/session. The dedicated loopback gateway only accepts exact host/origin, JSON and the existing method/path allowlist. It exposes no direct /api path, CORS or public mutation. A local-only command creates a cryptographically random one-use pairing link with a 15-minute expiry and stores only its SHA-256 hash in a private session database. The fragment is stripped immediately by the UI and exchanged over HTTPS; the persistent session is a Secure HttpOnly SameSite=Strict __Host- cookie, never a JS or URL token. A non-secret local marker only controls offline UX. Active sessions renew after one day with a 90-day idle window, can logout or be revoked by device label from the local CLI. The gateway obtains the original upstream JWT server-side via local login; no client headers or service credentials are forwarded to browsers. Session/response caches are disabled.
++
++If the owner service or local API is unavailable, the original public read-only view remains available. A known associated device gets an offline notice and can retry without re-pairing when the service recovers. No private UI is loaded until session and technical health both confirm availability. Legacy private/Tailscale paths remain unchanged during staged cutover.
++
++## Two-phase exact cutover (not deployed)
++
++Phase 1: retain current public indices, snapshot job, voz, owner legacy and all protected paths. Stage new immutable JS in the isolated existing public docroot. Start only a dedicated loopback session gateway on 18191 with private config/DB and no issued pairing tokens. Add a dedicated exact tunnel rule for /owner/session to 18191, no JWT required only there (independent session authorization). The static listener remains proxy-free. Existing default CF Access-required rule stays unchanged. Validate Caddy/cloudflared and mock/anonymous gateway checks. Back up exact configs outside the public root; if any failure stop only new gateway and restore original config/assets.
++
++Phase 2: Cloudflare currently has 24 exact overrides. Remove only the two obsolete full-visitor JS hashes index-BHhjXryg.js and index-CuBvAd2F.js (not referenced by current public or owner indices); add index-DvtQyAsl.js, index-DLXVOtxN.js and /owner/session = 25. Preserve current public and legacy owner assets for rollback, no wildcard. Before swapping indices confirm both new JS hashes externally and anonymous POST status/API denial, exact GET not-found. Atomically replace only two public visitor indices, verify 11 public/mobile routes, safe snapshot and private HEAD denials, owner legacy and voice unchanged. After explicit owner association approval, generate a one-use private link for one device only; verify the owner uses the same URL with its real API, without testing PII/mutations unless separately authorized. Roll back indices/overrides/gateway if verification fails. No tokens generated or delivered during staging.
++
++## Verification
++
++TypeScript/Vite builds PASS. Synthetic HTTPS iPhone-emulation fixture: public anonymous snapshot/private RPC denial, pairing fragment removed, replay denied, persistent HttpOnly cookie across reload and Admin/Dev, original reservation POST and config PUT to mock upstream, logout clearing private views, service offline fallback and recovery without another pairing. No actual user data, token or inference. Isolated RPC tests confirm exact POST, Host/Origin/Fetch Metadata, no CORS, anonymous/tampered/duplicate/replay denied, forbidden paths, authenticated mock reads/writes, renewal/expiry/integrity/revocation/logout, no tokens in body. Caddy/cloudflared staging validates 58 exact matches; current live production untouched.
+diff --git a/admin-dashboard/src/SessionGate.tsx b/admin-dashboard/src/SessionGate.tsx
+new file mode 100644
+index 0000000..7720a94
+--- /dev/null
++++ b/admin-dashboard/src/SessionGate.tsx
+@@ -0,0 +1,28 @@
++import { useEffect, useState, type ReactNode } from 'react';
++import { Alert, Box, Button, Typography } from '@mui/material';
++import { bootstrapOwner, retryOwner, logoutOwner, OWNER_EXPIRED_EVENT, OWNER_UNAVAILABLE_EVENT } from './owner-session';
++import { isManagementPath, setInlineOwner } from './panel-route';
++
++// Keep one original URL and one original component tree. Owner state switches the
++// existing pages from public observations to their real API, without URL change.
++export function SessionGate({children}:{children:ReactNode}){
++ const legacy=isManagementPath(window.location.pathname);
++ const [owner,setOwner]=useState(false),[epoch,setEpoch]=useState(0),[notice,setNotice]=useState(''),[offline,setOffline]=useState(false);
++ function change(value:boolean){setInlineOwner(value);setOwner(value);setEpoch(e=>e+1)}
++ useEffect(()=>{
++  if(legacy)return;
++  let active=true;
++  const expired=()=>{change(false);setOffline(false);setNotice('Sesión cerrada. La vista pública sigue disponible.')};
++  const unavailable=()=>{change(false);setOffline(true);setNotice('Gestión temporalmente no disponible. Tu asociación sigue guardada; la vista pública continúa disponible.')};
++  bootstrapOwner().then(({authenticated,pairFailed,unavailable:down})=>{if(active){if(authenticated)change(true);if(pairFailed)setNotice('El enlace de asociación no es válido o ha caducado.');if(down)unavailable() }});
++  window.addEventListener(OWNER_EXPIRED_EVENT,expired);window.addEventListener(OWNER_UNAVAILABLE_EVENT,unavailable);
++  return ()=>{active=false;window.removeEventListener(OWNER_EXPIRED_EVENT,expired);window.removeEventListener(OWNER_UNAVAILABLE_EVENT,unavailable)};
++ },[legacy]);
++ async function close(){try{await logoutOwner();change(false);setOffline(false);setNotice('Sesión cerrada.')}catch{setNotice('No se pudo cerrar la sesión. Inténtalo de nuevo.')}}
++ async function retry(){const result=await retryOwner();if(result.authenticated){change(true);setOffline(false);setNotice('')}else if(!result.unavailable){setOffline(false);setNotice('La asociación ya no está disponible.')}}
++ return <>
++   {owner&&<Box sx={{display:'flex',justifyContent:'center',alignItems:'center',gap:2,p:1,flexWrap:'wrap',borderBottom:'1px solid rgba(212,175,55,.25)'}}><Typography variant="caption" color="success.main">Gestión real · dispositivo asociado</Typography><Button size="small" onClick={close}>Cerrar sesión</Button></Box>}
++   {notice&&<Alert severity="info" action={offline?<Button size="small" color="inherit" onClick={retry}>Reintentar</Button>:undefined} onClose={()=>setNotice('')}>{notice}</Alert>}
++   <Box key={epoch}>{children}</Box>
++ </>;
++}
+diff --git a/admin-dashboard/src/api.ts b/admin-dashboard/src/api.ts
+index 936c397..4701680 100644
+--- a/admin-dashboard/src/api.ts
++++ b/admin-dashboard/src/api.ts
+@@ -1,4 +1,5 @@
+-import { publicMode } from './panel-route';
++import { publicMode, inlineOwner } from './panel-route';
++import { ownerAdapter } from './owner-session';
+ import axios from 'axios';
+ 
+ // In production this should point to the public domain or VITE_API_URL
+@@ -15,6 +16,7 @@ export const api = axios.create({
+ 
+ api.interceptors.request.use((config) => {
+     if (publicMode) return Promise.reject(new Error('Operación no disponible en vista pública'));
++    if (inlineOwner) { config.adapter=ownerAdapter; return config; }
+     const token = localStorage.getItem('access_token');
+     if (token) {
+         config.headers.Authorization = `Bearer ${token}`;
+@@ -25,7 +27,7 @@ api.interceptors.request.use((config) => {
+ api.interceptors.response.use(
+     (response) => response,
+     (error) => {
+-        if (error.response && error.response.status === 401) {
++        if (error.config?.adapter !== ownerAdapter && !inlineOwner && error.response && error.response.status === 401) {
+             localStorage.removeItem('access_token');
+             window.location.assign('/cdn-cgi/access/logout');
+         }
+diff --git a/admin-dashboard/src/main.tsx b/admin-dashboard/src/main.tsx
+index 40109bd..5dbdd75 100644
+--- a/admin-dashboard/src/main.tsx
++++ b/admin-dashboard/src/main.tsx
+@@ -1,3 +1,4 @@
++import { SessionGate } from './SessionGate';
+ import { panelBasename } from './panel-route';
+ import React from 'react';
+ import ReactDOM from 'react-dom/client';
+@@ -11,7 +12,7 @@ ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
+         <BrowserRouter basename={panelBasename(window.location.pathname)}>
+             <ThemeProvider theme={theme}>
+                 <CssBaseline />
+-                <App />
++                <SessionGate><App /></SessionGate>
+             </ThemeProvider>
+         </BrowserRouter>
+     </React.StrictMode>
+diff --git a/admin-dashboard/src/owner-session.ts b/admin-dashboard/src/owner-session.ts
+new file mode 100644
+index 0000000..b3257c0
+--- /dev/null
++++ b/admin-dashboard/src/owner-session.ts
+@@ -0,0 +1,57 @@
++import { AxiosError, type AxiosAdapter, type AxiosResponse } from 'axios';
++import { isManagementPath } from './panel-route';
++
++const endpoint='/owner/session';
++type Reply={authenticated?:boolean;available?:boolean;status?:number;data?:unknown;error?:string};
++const OWNER_MARKER="nikolina-owner-associated";
++const knownOwner=()=>{try{return localStorage.getItem(OWNER_MARKER)==="1"}catch{return false}};
++function markOwner(v:boolean){try{if(v)localStorage.setItem(OWNER_MARKER,"1");else localStorage.removeItem(OWNER_MARKER)}catch{/* optional non-secret marker */}}
++class OwnerUnavailable extends Error {}
++async function rpc(value: Record<string,unknown>, signal?: AbortSignal):Promise<Reply> {
++ const ctl=new AbortController();const timer=setTimeout(()=>ctl.abort(),12000);const abort=()=>ctl.abort();signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)ctl.abort();
++ try{
++  const result=await fetch(endpoint,{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify(value),signal:ctl.signal});
++  const json:Reply=await result.json();
++  if(!result.ok&&json.error!=='session_expired'&&json.error!=='pairing_invalid')throw new OwnerUnavailable('Gestión no disponible');
++  return json;
++ }catch(e){if(signal?.aborted)throw e;throw new OwnerUnavailable('Gestión no disponible')}
++ finally{clearTimeout(timer);signal?.removeEventListener('abort',abort)}
++}
++type OwnerState={authenticated:boolean;pairFailed:boolean;unavailable:boolean};
++let bootstrap: Promise<OwnerState> | undefined;
++// StrictMode or route remount must never consume the same one-time link twice.
++export function bootstrapOwner():Promise<OwnerState> {
++ if(isManagementPath(window.location.pathname))return Promise.resolve({authenticated:false,pairFailed:false,unavailable:false});
++ if(!bootstrap)bootstrap=(async()=>{
++   const params=new URLSearchParams(location.hash.slice(1));const pair=params.get('pair');
++   if(pair!==null)history.replaceState(history.state,'',location.pathname+location.search);
++   let failed=false;
++   try {
++    if(pair!==null){if(!/^[A-Za-z0-9_-]{43}$/.test(pair))failed=true;else{const claimed=await rpc({action:'claim',token:pair});failed=claimed.authenticated!==true}}
++    const status=await rpc({action:'status'});markOwner(status.authenticated===true);return {authenticated:status.authenticated===true&&status.available===true,pairFailed:failed,unavailable:status.authenticated===true&&status.available!==true};
++   } catch {return {authenticated:false,pairFailed:false,unavailable:pair!==null||knownOwner()}}
++ })();
++ return bootstrap;
++}
++export function retryOwner(){bootstrap=undefined;return bootstrapOwner()}
++export async function logoutOwner(){const r=await rpc({action:'logout'});if(r.authenticated!==false)throw new Error('No se pudo cerrar sesión');markOwner(false);bootstrap=Promise.resolve({authenticated:false,pairFailed:false,unavailable:false})}
++export const OWNER_EXPIRED_EVENT='nikolina-owner-expired';
++export const OWNER_UNAVAILABLE_EVENT='nikolina-owner-unavailable';
++export const ownerAdapter:AxiosAdapter=async(config)=>{
++ const url=config.url||'';if(!/^\/[A-Za-z0-9/_-]+$/.test(url)||url.startsWith('//'))throw new AxiosError('Ruta inválida',AxiosError.ERR_BAD_REQUEST,config);
++ const method=(config.method||'get').toUpperCase();
++ const params=new URLSearchParams();
++ if(config.params instanceof URLSearchParams)config.params.forEach((v,k)=>params.append(k,v))
++ else if(config.params&&typeof config.params==='object')for(const [k,v] of Object.entries(config.params))if(v!==undefined&&v!==null&&['string','number','boolean'].includes(typeof v))params.set(k,String(v));
++ let body:unknown;
++ if(config.data!==undefined&&config.data!==null){body=typeof config.data==='string'?JSON.parse(config.data):config.data}
++ const payload:Record<string,unknown>={action:'api',method,path:'/api'+url,query:params.toString()};
++ if(body!==undefined)payload.body=body;
++ let envelope:Reply;try{envelope=await rpc(payload,config.signal as AbortSignal|undefined)}catch(e){if(e instanceof OwnerUnavailable)window.dispatchEvent(new Event(OWNER_UNAVAILABLE_EVENT));throw e}
++ if(envelope.error==='session_expired'||envelope.authenticated!==true){markOwner(false);window.dispatchEvent(new Event(OWNER_EXPIRED_EVENT));throw new AxiosError('Sesión finalizada',AxiosError.ERR_BAD_REQUEST,config)}
++ const status=envelope.status;
++ if(typeof status!=='number')throw new AxiosError('Respuesta inválida',AxiosError.ERR_BAD_RESPONSE,config);
++ const response:AxiosResponse={data:envelope.data,status,statusText:'',headers:{},config};
++ if(status<200||status>=300)throw new AxiosError('Operación no completada',AxiosError.ERR_BAD_RESPONSE,config,undefined,response);
++ return response;
++}
+diff --git a/admin-dashboard/src/panel-route.ts b/admin-dashboard/src/panel-route.ts
+index e04ea54..f49e05d 100644
+--- a/admin-dashboard/src/panel-route.ts
++++ b/admin-dashboard/src/panel-route.ts
+@@ -15,4 +15,9 @@ export function panelBasename(pathname: string): string {
+ export function managementHref(route: string): string { return MANAGEMENT_BASE + safePanelPath(route); }
+ 
+ // Public and management prefixes use independent router mounts; fail closed outside management.
+-export const publicMode = !isManagementPath(window.location.pathname);
++export let inlineOwner = false;
++export let publicMode = !isManagementPath(window.location.pathname);
++export function setInlineOwner(value:boolean) {
++    inlineOwner=value&&!isManagementPath(window.location.pathname);
++    publicMode=!isManagementPath(window.location.pathname)&&!inlineOwner;
++}
+diff --git a/dev-dashboard/src/SessionGate.tsx b/dev-dashboard/src/SessionGate.tsx
+new file mode 100644
+index 0000000..7720a94
+--- /dev/null
++++ b/dev-dashboard/src/SessionGate.tsx
+@@ -0,0 +1,28 @@
++import { useEffect, useState, type ReactNode } from 'react';
++import { Alert, Box, Button, Typography } from '@mui/material';
++import { bootstrapOwner, retryOwner, logoutOwner, OWNER_EXPIRED_EVENT, OWNER_UNAVAILABLE_EVENT } from './owner-session';
++import { isManagementPath, setInlineOwner } from './panel-route';
++
++// Keep one original URL and one original component tree. Owner state switches the
++// existing pages from public observations to their real API, without URL change.
++export function SessionGate({children}:{children:ReactNode}){
++ const legacy=isManagementPath(window.location.pathname);
++ const [owner,setOwner]=useState(false),[epoch,setEpoch]=useState(0),[notice,setNotice]=useState(''),[offline,setOffline]=useState(false);
++ function change(value:boolean){setInlineOwner(value);setOwner(value);setEpoch(e=>e+1)}
++ useEffect(()=>{
++  if(legacy)return;
++  let active=true;
++  const expired=()=>{change(false);setOffline(false);setNotice('Sesión cerrada. La vista pública sigue disponible.')};
++  const unavailable=()=>{change(false);setOffline(true);setNotice('Gestión temporalmente no disponible. Tu asociación sigue guardada; la vista pública continúa disponible.')};
++  bootstrapOwner().then(({authenticated,pairFailed,unavailable:down})=>{if(active){if(authenticated)change(true);if(pairFailed)setNotice('El enlace de asociación no es válido o ha caducado.');if(down)unavailable() }});
++  window.addEventListener(OWNER_EXPIRED_EVENT,expired);window.addEventListener(OWNER_UNAVAILABLE_EVENT,unavailable);
++  return ()=>{active=false;window.removeEventListener(OWNER_EXPIRED_EVENT,expired);window.removeEventListener(OWNER_UNAVAILABLE_EVENT,unavailable)};
++ },[legacy]);
++ async function close(){try{await logoutOwner();change(false);setOffline(false);setNotice('Sesión cerrada.')}catch{setNotice('No se pudo cerrar la sesión. Inténtalo de nuevo.')}}
++ async function retry(){const result=await retryOwner();if(result.authenticated){change(true);setOffline(false);setNotice('')}else if(!result.unavailable){setOffline(false);setNotice('La asociación ya no está disponible.')}}
++ return <>
++   {owner&&<Box sx={{display:'flex',justifyContent:'center',alignItems:'center',gap:2,p:1,flexWrap:'wrap',borderBottom:'1px solid rgba(212,175,55,.25)'}}><Typography variant="caption" color="success.main">Gestión real · dispositivo asociado</Typography><Button size="small" onClick={close}>Cerrar sesión</Button></Box>}
++   {notice&&<Alert severity="info" action={offline?<Button size="small" color="inherit" onClick={retry}>Reintentar</Button>:undefined} onClose={()=>setNotice('')}>{notice}</Alert>}
++   <Box key={epoch}>{children}</Box>
++ </>;
++}
+diff --git a/dev-dashboard/src/api.ts b/dev-dashboard/src/api.ts
+index dfbdf01..6e9a579 100644
+--- a/dev-dashboard/src/api.ts
++++ b/dev-dashboard/src/api.ts
+@@ -1,4 +1,5 @@
+-import { publicMode } from './panel-route';
++import { publicMode, inlineOwner } from './panel-route';
++import { ownerAdapter } from './owner-session';
+ import axios from 'axios'
+ import type { InternalAxiosRequestConfig } from 'axios'
+ 
+@@ -14,6 +15,7 @@ const api = axios.create({
+ 
+ api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
+     if (publicMode) return Promise.reject(new Error('Operación no disponible en vista pública'));
++    if (inlineOwner) { config.adapter=ownerAdapter; return config; }
+     const token = localStorage.getItem('access_token');
+     if (token) {
+         config.headers.Authorization = `Bearer ${token}`;
+@@ -24,7 +26,7 @@ api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
+ api.interceptors.response.use(
+     (response) => response,
+     (error) => {
+-        if (error.response && error.response.status === 401) {
++        if (error.config?.adapter !== ownerAdapter && !inlineOwner && error.response && error.response.status === 401) {
+             localStorage.removeItem('access_token');
+             window.location.assign('/cdn-cgi/access/logout');
+         }
+@@ -32,7 +34,7 @@ api.interceptors.response.use(
+     }
+ );
+ 
+-export const login = (data: URLSearchParams) => publicMode ? Promise.reject(new Error('Inicio de sesión no disponible en vista pública')) : axios.post(`${baseURL}/login`, data, {
++export const login = (data: URLSearchParams) => (publicMode||inlineOwner) ? Promise.reject(new Error('Inicio de sesión no disponible en esta vista')) : axios.post(`${baseURL}/login`, data, {
+     headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
+ });
+ 
+diff --git a/dev-dashboard/src/main.tsx b/dev-dashboard/src/main.tsx
+index 18fd656..a0fe771 100644
+--- a/dev-dashboard/src/main.tsx
++++ b/dev-dashboard/src/main.tsx
+@@ -1,3 +1,4 @@
++import { SessionGate } from './SessionGate';
+ import { panelBasename } from './panel-route';
+ import React from 'react'
+ import ReactDOM from 'react-dom/client'
+@@ -11,7 +12,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
+     <BrowserRouter basename={panelBasename(window.location.pathname)}>
+       <ThemeProvider theme={darkNeonTheme}>
+         <CssBaseline />
+-        <App />
++        <SessionGate><App /></SessionGate>
+       </ThemeProvider>
+     </BrowserRouter>
+   </React.StrictMode>
+diff --git a/dev-dashboard/src/owner-session.ts b/dev-dashboard/src/owner-session.ts
+new file mode 100644
+index 0000000..b3257c0
+--- /dev/null
++++ b/dev-dashboard/src/owner-session.ts
+@@ -0,0 +1,57 @@
++import { AxiosError, type AxiosAdapter, type AxiosResponse } from 'axios';
++import { isManagementPath } from './panel-route';
++
++const endpoint='/owner/session';
++type Reply={authenticated?:boolean;available?:boolean;status?:number;data?:unknown;error?:string};
++const OWNER_MARKER="nikolina-owner-associated";
++const knownOwner=()=>{try{return localStorage.getItem(OWNER_MARKER)==="1"}catch{return false}};
++function markOwner(v:boolean){try{if(v)localStorage.setItem(OWNER_MARKER,"1");else localStorage.removeItem(OWNER_MARKER)}catch{/* optional non-secret marker */}}
++class OwnerUnavailable extends Error {}
++async function rpc(value: Record<string,unknown>, signal?: AbortSignal):Promise<Reply> {
++ const ctl=new AbortController();const timer=setTimeout(()=>ctl.abort(),12000);const abort=()=>ctl.abort();signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)ctl.abort();
++ try{
++  const result=await fetch(endpoint,{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify(value),signal:ctl.signal});
++  const json:Reply=await result.json();
++  if(!result.ok&&json.error!=='session_expired'&&json.error!=='pairing_invalid')throw new OwnerUnavailable('Gestión no disponible');
++  return json;
++ }catch(e){if(signal?.aborted)throw e;throw new OwnerUnavailable('Gestión no disponible')}
++ finally{clearTimeout(timer);signal?.removeEventListener('abort',abort)}
++}
++type OwnerState={authenticated:boolean;pairFailed:boolean;unavailable:boolean};
++let bootstrap: Promise<OwnerState> | undefined;
++// StrictMode or route remount must never consume the same one-time link twice.
++export function bootstrapOwner():Promise<OwnerState> {
++ if(isManagementPath(window.location.pathname))return Promise.resolve({authenticated:false,pairFailed:false,unavailable:false});
++ if(!bootstrap)bootstrap=(async()=>{
++   const params=new URLSearchParams(location.hash.slice(1));const pair=params.get('pair');
++   if(pair!==null)history.replaceState(history.state,'',location.pathname+location.search);
++   let failed=false;
++   try {
++    if(pair!==null){if(!/^[A-Za-z0-9_-]{43}$/.test(pair))failed=true;else{const claimed=await rpc({action:'claim',token:pair});failed=claimed.authenticated!==true}}
++    const status=await rpc({action:'status'});markOwner(status.authenticated===true);return {authenticated:status.authenticated===true&&status.available===true,pairFailed:failed,unavailable:status.authenticated===true&&status.available!==true};
++   } catch {return {authenticated:false,pairFailed:false,unavailable:pair!==null||knownOwner()}}
++ })();
++ return bootstrap;
++}
++export function retryOwner(){bootstrap=undefined;return bootstrapOwner()}
++export async function logoutOwner(){const r=await rpc({action:'logout'});if(r.authenticated!==false)throw new Error('No se pudo cerrar sesión');markOwner(false);bootstrap=Promise.resolve({authenticated:false,pairFailed:false,unavailable:false})}
++export const OWNER_EXPIRED_EVENT='nikolina-owner-expired';
++export const OWNER_UNAVAILABLE_EVENT='nikolina-owner-unavailable';
++export const ownerAdapter:AxiosAdapter=async(config)=>{
++ const url=config.url||'';if(!/^\/[A-Za-z0-9/_-]+$/.test(url)||url.startsWith('//'))throw new AxiosError('Ruta inválida',AxiosError.ERR_BAD_REQUEST,config);
++ const method=(config.method||'get').toUpperCase();
++ const params=new URLSearchParams();
++ if(config.params instanceof URLSearchParams)config.params.forEach((v,k)=>params.append(k,v))
++ else if(config.params&&typeof config.params==='object')for(const [k,v] of Object.entries(config.params))if(v!==undefined&&v!==null&&['string','number','boolean'].includes(typeof v))params.set(k,String(v));
++ let body:unknown;
++ if(config.data!==undefined&&config.data!==null){body=typeof config.data==='string'?JSON.parse(config.data):config.data}
++ const payload:Record<string,unknown>={action:'api',method,path:'/api'+url,query:params.toString()};
++ if(body!==undefined)payload.body=body;
++ let envelope:Reply;try{envelope=await rpc(payload,config.signal as AbortSignal|undefined)}catch(e){if(e instanceof OwnerUnavailable)window.dispatchEvent(new Event(OWNER_UNAVAILABLE_EVENT));throw e}
++ if(envelope.error==='session_expired'||envelope.authenticated!==true){markOwner(false);window.dispatchEvent(new Event(OWNER_EXPIRED_EVENT));throw new AxiosError('Sesión finalizada',AxiosError.ERR_BAD_REQUEST,config)}
++ const status=envelope.status;
++ if(typeof status!=='number')throw new AxiosError('Respuesta inválida',AxiosError.ERR_BAD_RESPONSE,config);
++ const response:AxiosResponse={data:envelope.data,status,statusText:'',headers:{},config};
++ if(status<200||status>=300)throw new AxiosError('Operación no completada',AxiosError.ERR_BAD_RESPONSE,config,undefined,response);
++ return response;
++}
+diff --git a/dev-dashboard/src/panel-route.ts b/dev-dashboard/src/panel-route.ts
+index e8a86a9..c51a4f2 100644
+--- a/dev-dashboard/src/panel-route.ts
++++ b/dev-dashboard/src/panel-route.ts
+@@ -15,4 +15,9 @@ export function panelBasename(pathname: string): string {
+ export function managementHref(route: string): string { return MANAGEMENT_BASE + safePanelPath(route); }
+ 
+ // Public and management prefixes use independent router mounts; fail closed outside management.
+-export const publicMode = !isManagementPath(window.location.pathname);
++export let inlineOwner = false;
++export let publicMode = !isManagementPath(window.location.pathname);
++export function setInlineOwner(value:boolean) {
++    inlineOwner=value&&!isManagementPath(window.location.pathname);
++    publicMode=!isManagementPath(window.location.pathname)&&!inlineOwner;
++}
